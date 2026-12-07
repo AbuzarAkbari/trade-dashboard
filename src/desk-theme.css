@@ -1,0 +1,122 @@
+/* Archivo is locally bundled under the SIL OFL in assets/OFL.txt. */
+@font-face {
+  font-family: Archivo;
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('./assets/archivo.woff2?inline') format('woff2');
+}
+:root {
+  color-scheme: dark;
+  /* Kobalt: diep inktblauw met een koele kobaltgloed. Kleur blijft status:
+     teal = winst / in orde, koraal = verlies / kritiek, amber = let op, kobalt = interactie. */
+  --bg: #060A13;
+  --panel: #0E1628;
+  --panel2: #0A111F;
+  --raised: #141F36;
+  --surface: linear-gradient(180deg, #111B30E6 0%, #0C1424E6 100%);
+  --border: #1A2640;
+  --border-strong: #2A3A5E;
+  --edge: #7E98D624;
+  --text: #E8EDF7;
+  --muted: #8B98B3;
+  --faint: #5A6885;
+  --accent: #4F86FF;
+  --accent-2: #7CC0FF;
+  --accent-deep: #2F5BEA;
+  --accent-ink: #B4CCFF;
+  --accent-soft: #4F86FF24;
+  --glow: 0 0 0 1px #4F86FF55, 0 8px 30px -8px #4F86FF66;
+  --profit: #0EA5A0;
+  --loss: #EC5870;
+  --positive: #5EE0CF;
+  --red: #FF8FA0;
+  --gold: #F2B84B;
+  --serious: #EC835A;
+  --blue: #8DB4FF;
+  --track: #1A2440;
+  --hover: #FFFFFF06;
+  --hover-row: #141D31;
+  --button-hover: #18243F;
+  --border-hover: #3D5180;
+  --on-tone: #0A0F1A;
+  --spot: #4F86FF17;
+  --dialog-bg: linear-gradient(180deg, #121D34, #0C1426);
+  --sidebar-bg: linear-gradient(180deg, #0B1222F0, #070C17F0);
+  --sidebar-mobile: #0B1120EE;
+  --nav-ind-bg: linear-gradient(90deg, #4F86FF33, #4F86FF0D);
+  --nav-ind-border: #4F86FF40;
+  --nav-ind-shadow: 0 6px 22px -10px #4F86FF;
+  --row-hover: linear-gradient(90deg, #4F86FF14, transparent 60%);
+  --radius: 16px;
+  --radius-sm: 9px;
+  --ease: 200ms cubic-bezier(.2,.7,.2,1);
+  --spring: 420ms cubic-bezier(.34,1.56,.64,1);
+  --font: 'Archivo', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --wide: 118%;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+/* Achtergrond: langzaam drijvende kobalt- en teal-gloed plus lichte korrel, zodat vlakken diepte krijgen. */
+.aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: radial-gradient(1200px 600px at 85% -10%, #0F1E45 0%, transparent 65%); }
+.aurora i { position: absolute; border-radius: 50%; will-change: transform; }
+.aurora i:nth-child(1) { width: 62vw; height: 62vw; left: 48vw; top: -34vw; background: radial-gradient(circle, #2D5BFF59 0%, #2D5BFF1A 38%, transparent 68%); animation: drift-a 36s ease-in-out infinite alternate; }
+.aurora i:nth-child(2) { width: 54vw; height: 54vw; left: -18vw; top: 38vh; background: radial-gradient(circle, #0EA5A033 0%, #0EA5A00F 40%, transparent 68%); animation: drift-b 44s ease-in-out infinite alternate; }
+.aurora i:nth-child(3) { width: 44vw; height: 44vw; left: 34vw; top: 72vh; background: radial-gradient(circle, #3A4FD02E 0%, transparent 66%); animation: drift-c 52s ease-in-out infinite alternate; }
+.aurora::after { content: ''; position: absolute; inset: 0; opacity: .07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+@keyframes drift-a { to { transform: translate(-14vw, 12vh) scale(1.18); } }
+@keyframes drift-b { to { transform: translate(16vw, -10vh) scale(1.1); } }
+@keyframes drift-c { to { transform: translate(-10vw, -14vh) scale(1.25); } }
+.theme-picker { display: grid; gap: 9px; }
+.theme-picker-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--muted); }
+.theme-picker-label strong { color: var(--text); font-weight: 650; font-size: 12px; }
+.theme-swatches { display: flex; gap: 9px; }
+.theme-swatch { position: relative; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1.5px solid var(--border-strong);
+  background: linear-gradient(135deg, var(--sw-a) 0 50%, var(--sw-b) 50% 100%); transition: transform var(--spring), box-shadow var(--ease); }
+.theme-swatch:hover { transform: scale(1.15) rotate(-10deg); background: linear-gradient(135deg, var(--sw-a) 0 50%, var(--sw-b) 50% 100%); border-color: var(--text); }
+.theme-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.theme-swatch[aria-pressed="true"]::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--sw-dot, #fff); opacity: .9; }
+html[data-theme="noir"] {
+  --bg: #08080A; --panel: #141417; --panel2: #0E0E11; --raised: #1B1B20;
+  --surface: linear-gradient(180deg, #17171BE6 0%, #0F0F12E6 100%);
+  --border: #24242A; --border-strong: #3A3A43; --edge: #FFFFFF1C; --border-hover: #5C5C68;
+  --text: #EEEEF2; --muted: #9A9AA6; --faint: #64646F;
+  --accent: #E6E6EC; --accent-2: #FFFFFF; --accent-deep: #B9B9C4; --accent-ink: #FFFFFF; --accent-soft: #FFFFFF1C;
+  --glow: 0 0 0 1px #FFFFFF40, 0 8px 30px -8px #FFFFFF33;
+  --blue: #C8C8D2; --track: #222228; --hover: #FFFFFF06; --hover-row: #19191D; --button-hover: #202026;
+  --spot: #FFFFFF10;
+  --dialog-bg: linear-gradient(180deg, #1A1A1F, #111114);
+  --sidebar-bg: linear-gradient(180deg, #111114F0, #09090BF0);
+  --sidebar-mobile: #0F0F12EE;
+  --nav-ind-bg: linear-gradient(90deg, #FFFFFF26, #FFFFFF08); --nav-ind-border: #FFFFFF33; --nav-ind-shadow: 0 6px 22px -10px #FFFFFF66;
+  --row-hover: linear-gradient(90deg, #FFFFFF0F, transparent 60%);
+  --glow-a: #9A9AB059; --glow-a2: #9A9AB01A; --glow-b: #0EA5A026; --glow-b2: #0EA5A00A; --glow-c: #6A6A8A2E; --sky: #1C1C24;
+  --mark-a: #FFFFFF; --mark-b: #A9A9B6; --mark-ink: #0B0B0E;
+  --primary-a: #FFFFFF; --primary-b: #C9C9D3; --primary-text: #0B0B0E; --primary-border: #FFFFFF88; --primary-shadow: #FFFFFF55;
+}
+html[data-theme="rood"] {
+  --bg: #0B0607; --panel: #1A0E11; --panel2: #12090B; --raised: #231317;
+  --surface: linear-gradient(180deg, #1C1013E6 0%, #130A0CE6 100%);
+  --border: #2E181D; --border-strong: #4C2630; --edge: #FF6B7D24; --border-hover: #7A3341;
+  --text: #F5ECEE; --muted: #B59BA1; --faint: #7A6268;
+  --accent: #F0364F; --accent-2: #FF8A99; --accent-deep: #C8102E; --accent-ink: #FFC2CA; --accent-soft: #F0364F24;
+  --glow: 0 0 0 1px #F0364F55, 0 8px 30px -8px #F0364F66;
+  --blue: #F2B8C0; --track: #2A151A; --hover: #FFFFFF06; --hover-row: #1F1013; --button-hover: #2A161B;
+  --spot: #F0364F17;
+  --dialog-bg: linear-gradient(180deg, #221216, #160B0E);
+  --sidebar-bg: linear-gradient(180deg, #170C0FF0, #0C0607F0);
+  --sidebar-mobile: #140A0CEE;
+  --nav-ind-bg: linear-gradient(90deg, #F0364F33, #F0364F0D); --nav-ind-border: #F0364F40; --nav-ind-shadow: 0 6px 22px -10px #F0364F;
+  --row-hover: linear-gradient(90deg, #F0364F14, transparent 60%);
+  --glow-a: #E0203E59; --glow-a2: #E0203E1A; --glow-b: #0EA5A026; --glow-b2: #0EA5A00A; --glow-c: #8A1A3A2E; --sky: #3A0B16;
+  --mark-a: #FF6B7D; --mark-b: #C8102E; --mark-ink: #FFFFFF;
+  --primary-a: #FF4D63; --primary-b: #C8102E; --primary-text: #FFFFFF; --primary-border: #FF7A8B88; --primary-shadow: #F0364FAA;
+  --payout: #F5D3D8;
+}
+html:is([data-theme="noir"], [data-theme="rood"]) .aurora { background: radial-gradient(1200px 600px at 85% -10%, var(--sky) 0%, transparent 65%); }
+html:is([data-theme="noir"], [data-theme="rood"]) .aurora i:nth-child(1) { background: radial-gradient(circle, var(--glow-a) 0%, var(--glow-a2) 38%, transparent 68%); }
+html:is([data-theme="noir"], [data-theme="rood"]) .aurora i:nth-child(2) { background: radial-gradient(circle, var(--glow-b) 0%, var(--glow-b2) 40%, transparent 68%); }
+html:is([data-theme="noir"], [data-theme="rood"]) .aurora i:nth-child(3) { background: radial-gradient(circle, var(--glow-c) 0%, transparent 66%); }
+html:is([data-theme="noir"], [data-theme="rood"]) .logo stop:first-child { stop-color: var(--mark-a); }
+html:is([data-theme="noir"], [data-theme="rood"]) .logo stop:last-child { stop-color: var(--mark-b); }

@@ -1,4 +1,7 @@
+import './desk-theme.css';
 import './style.css';
+import { monthGrid, shiftMonth } from './calendar.js';
+import { connectJournal } from './store.js';
 import { backupData, mergeTrades, readTrades, tradeKey } from './import.js';
 import { equityByDay, monteCarlo, summary, weekdayStats } from './stats.js';
 
@@ -10,9 +13,8 @@ const number = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 });
 const dayLabel = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 const icons = {
-  brand: '<path d="M5 15l4-4 3 2 6-7M14 6h4v4"/><path d="M5 19h14"/>',
-  overview: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  journal: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  overview: '<path d="M3.3 18a8.7 8.7 0 1 1 17.4 0M12 18l4.3-5.3"/><circle cx="12" cy="18" r="1" fill="currentColor"/>',
+  journal: '<rect x="3.3" y="4.7" width="17.4" height="16" rx="2.7"/><path d="M3.3 10h17.4M8 2.7v4M16 2.7v4M8 14.7h2.7m2.6 0H16"/>',
   stats: '<path d="M4 20h16M8 16v-4m4 4V8m4 8V4"/>',
   simulation: '<path d="M3 18h18M4 16l5-6 4 2 6-7M4 15l5-2 4 2 6-3"/>',
   upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
@@ -33,22 +35,25 @@ const displayTime = (value) => value ? value.slice(0, 10).split('-').reverse().j
 
 const tabs = [
   ['overview', 'Overzicht', 'overview'],
-  ['journal', 'Journaal', 'journal'],
+  ['journal', 'Dagjournaal', 'journal'],
   ['analysis', 'Statistieken', 'stats'],
   ['simulation', 'Monte Carlo', 'simulation'],
 ];
+const themes = [
+  ['kobalt', 'Kobalt', '#060A13', '#4F86FF', '#FFFFFF'],
+  ['noir', 'Noir', '#08080A', '#E6E6EC', '#08080A'],
+  ['rood', 'Rood', '#0B0607', '#F0364F', '#FFFFFF'],
+];
+let theme = 'kobalt';
 let trades = [];
+let journalStore;
 let storageWarning = '';
-try {
-  const saved = localStorage.getItem(storageKey);
-  if (saved) {
-    const data = JSON.parse(saved);
-    if (!Array.isArray(data)) throw new Error('Onbekend formaat');
-    trades = data;
-  }
-} catch {
-  storageWarning = 'Lokale opslag kon niet worden gelezen. Controleer de browserinstellingen.';
-}
+let loading = true;
+let calendarMonth = '';
+let calendarDay = '';
+const today = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short' }).format(new Date());
+const monthName = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 let demo = false;
 let demoTrades = [];
 let page = 1;
@@ -71,16 +76,31 @@ const selected = () => ordered(source().filter((t) =>
   && (!filters.symbol || t.symbol === filters.symbol)
   && (!filters.side || t.side === filters.side)));
 
-function save(next) {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    trades = next;
-    return true;
-  } catch {
-    return false;
-  }
+function setTheme(next) {
+  if (!themes.some(([id]) => id === next)) return;
+  theme = next;
+  document.documentElement.dataset.theme = theme;
 }
 
+try { setTheme(localStorage.getItem('account-desk-theme') ?? 'kobalt'); } catch { /* Optional display preference. */ }
+
+function themePicker() {
+  const name = themes.find(([id]) => id === theme)[1];
+  return `<div class="theme-picker" role="group" aria-label="Thema">
+    <span class="theme-picker-label">Thema <strong>${name}</strong></span>
+    <div class="theme-swatches">${themes.map(([id, label, bg, accent, dot]) => `<button type="button" class="theme-swatch" data-theme-choice="${id}" title="${label}" aria-label="${label}" aria-pressed="${id === theme}" style="--sw-a:${bg};--sw-b:${accent};--sw-dot:${dot}"></button>`).join('')}</div>
+  </div>`;
+}
+
+const deskLogo = `<svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+  <defs><linearGradient id="mark-bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6FA8FF"/><stop offset="1" stop-color="#2F5BEA"/></linearGradient></defs>
+  <rect width="36" height="36" rx="10" fill="url(#mark-bg)"/>
+  <rect x="7.5" y="15" width="21" height="11" rx="2" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+  <line x1="13" y1="17" x2="13" y2="24" stroke="#fff" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
+  <rect x="11.2" y="18.5" width="3.6" height="4" rx=".8" fill="#fff" fill-opacity=".7"/>
+  <line x1="23" y1="7" x2="23" y2="21" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="20.8" y="9.5" width="4.4" height="8.5" rx="1" fill="#fff"/>
+</svg>`;
 function announce(text, error = false) {
   const region = host.querySelector('#notice');
   region.textContent = text;
@@ -132,7 +152,7 @@ function empty() {
     <div class="empty-icon">${icon('upload', 25)}</div>
     <h2>Importeer je eerste trades</h2>
     <p>Exporteer je gesloten trades via <strong>Reports → Performance</strong> in Tradovate en kies het bestand hier.</p>
-    <div class="empty-actions"><button class="button primary" data-action="import">${icon('upload', 17)} Importeer bestand</button>
+    <div class="empty-actions"><button class="button primary" data-action="import" ${!journalStore ? 'disabled' : ''}>${icon('upload', 17)} Importeer bestand</button>
     <button class="button secondary" data-action="demo">Toon fictief voorbeeld ${icon('arrow', 16)}</button></div>
     <small>CSV, JSON, XLSX of XLS</small>
   </section>`;
@@ -140,32 +160,82 @@ function empty() {
 
 function overview(items) {
   const s = summary(items);
-  return `<div class="metrics">
-    ${tile('Totale P&L', cash(s.pnl, true), 'Van de geselecteerde gesloten trades', tone(s.pnl))}
-    ${tile('Winrate', percent(s.winRate), s.wins + ' winst · ' + s.losses + ' verlies' + (s.flat ? ' · ' + s.flat + ' vlak' : ''))}
+  const recent = summary(items.filter((trade) => trade.exitTime.startsWith(today)));
+  return `<section class="panel session-overview" aria-label="Vandaag en geselecteerde trades">
+    <div class="today-summary">
+      <div class="today-heading"><h2>Vandaag</h2><time datetime="${today}">${date(today)}</time></div>
+      <div class="value ${tone(recent.pnl)}">${cash(recent.total ? recent.pnl : null, true)}</div>
+      <div class="label">Gerealiseerde P&L</div>
+      <div class="hint">${recent.total ? recent.wins + ' winst · ' + recent.losses + ' verlies' : 'Geen gesloten trades vandaag'}</div>
+      <button class="button today-link" data-action="today-journal">Trades van vandaag ${icon('arrow', 15)}</button>
+    </div>
+    <div class="account-numbers">
+      <div><div class="label">Totale P&L</div><div class="value ${tone(s.pnl)}">${cash(s.pnl, true)}</div><div class="hint">${s.total} gesloten trades in de selectie</div></div>
+      <div><div class="label">Winrate</div><div class="value">${percent(s.winRate)}</div><div class="hint">${s.wins} winst · ${s.losses} verlies${s.flat ? ' · ' + s.flat + ' vlak' : ''}</div></div>
+    </div>
+  </section>
+  ${items.length ? `<div class="overview-workspace">
+    <section class="panel chart-panel"><div class="panel-head"><div><h2>P&L-verloop</h2><p>Gerealiseerd per sluitdatum</p></div><span class="legend"><i></i> Totaal in USD</span></div>
+      <div class="plot"><canvas id="chart" role="img" aria-label="Cumulatieve P&L per sluitdatum van ${date(items[0].exitTime)} tot ${date(items.at(-1).exitTime)}. Eindresultaat ${cash(s.pnl, true)}."></canvas></div></section>
+    <section class="panel"><div class="panel-head"><div><h2>Recente trades</h2><p>Laatst gesloten posities</p></div>
+    <a class="text-btn" href="#journal">Dagjournaal ${icon('arrow', 16)}</a></div>
+    ${tradeTable(items.slice(-5).reverse())}</section>
+  </div><div class="metrics">
     ${tile('Verwachting per trade', cash(s.expectancy, true), 'Gemiddelde P&L per trade', tone(s.expectancy))}
-    ${tile('Gesloten trades', number.format(s.total), s.losingStreak + ' verliezen op rij maximaal')}
-  </div>
-  ${items.length ? `<section class="panel chart-panel"><div class="panel-head"><div><h2>Cumulatieve P&L</h2><p>Resultaat per sluitdatum</p></div><span class="legend"><i></i> Totaal in USD</span></div>
-    <canvas id="chart" role="img" aria-label="Cumulatieve P&L per sluitdatum van ${date(items[0].exitTime)} tot ${date(items.at(-1).exitTime)}. Eindresultaat ${cash(s.pnl, true)}."></canvas></section>
-  <section class="panel"><div class="panel-head"><div><h2>Recente trades</h2><p>Laatst gesloten posities</p></div>
-    <a class="text-btn" href="#journal">Naar journaal ${icon('arrow', 16)}</a></div>
-    ${tradeTable(items.slice(-5).reverse())}</section>` : empty()}`;
+    ${tile('Langste verliesreeks', number.format(s.losingStreak), 'Gesloten trades op rij')}
+    ${tile('Gemiddelde winst', cash(s.averageWin, true), s.wins + ' winnende trades', 'positive')}
+    ${tile('Gemiddeld verlies', cash(s.averageLoss), s.losses + ' verliezende trades', 'negative')}
+  </div>` : empty()}`;
+}
+
+function calendar(items) {
+  const activeMonth = calendarMonth || (items.at(-1)?.exitTime ?? today).slice(0, 7);
+  const { offsets, days } = monthGrid(activeMonth, items);
+  const peak = Math.max(1, ...days.map(({ pnl }) => Math.abs(pnl)));
+
+  return `<div class="calendar-host">
+    <div class="calendar-toolbar"><div class="calendar-navigation">
+      <button type="button" data-month-shift="-1" aria-label="Vorige maand">←</button>
+      <strong>${monthName.format(new Date(activeMonth + '-01T00:00:00Z'))}</strong>
+      <button type="button" data-month-shift="1" aria-label="Volgende maand">→</button>
+      ${activeMonth !== today.slice(0, 7) ? '<button data-action="current-month">Deze maand</button>' : ''}
+    </div></div>
+    <div class="calendar-weekdays" aria-hidden="true"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span></div>
+    <div class="calendar-grid">${'<div aria-hidden="true"></div>'.repeat(offsets)}${days.map(({ day, number, pnl, count }) => {
+      const state = pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : '';
+      const detail = count ? cash(pnl, true) + ' · ' + count + ' trades' : 'Geen trades';
+      return `<button type="button" class="calendar-day ${state} ${day === today ? 'today' : ''} ${day === calendarDay ? 'selected' : ''}" data-calendar-day="${day}" data-visible-month="${activeMonth}" aria-label="${date(day)} · ${detail}" aria-pressed="${day === calendarDay}" title="${detail}" style="--heat:${Math.abs(pnl) / peak}">
+        <span class="calendar-date">${number}</span>${count ? `<span class="calendar-amount">${compact.format(pnl)}</span>` : ''}
+      </button>`;
+    }).join('')}</div>
+    <div class="calendar-selection"><span>${calendarDay ? date(calendarDay) + ' geselecteerd' : 'Klik op een dag om de trades te bekijken'}</span>
+    ${calendarDay ? '<button data-action="all-days">Alle dagen</button>' : ''}</div>
+  </div>`;
 }
 
 function journal(items) {
-  if (!items.length) return empty();
-  const length = Math.ceil(items.length / 30);
+  const matching = calendarDay ? items.filter((trade) => trade.exitTime.startsWith(calendarDay)) : items;
+  const s = summary(matching);
+  const length = Math.max(1, Math.ceil(matching.length / 30));
   page = Math.min(page, length);
-  const recent = [...items].reverse().slice((page - 1) * 30, page * 30);
-  return `<section class="panel">
-    <div class="panel-head"><div><h2>Gesloten trades</h2><p>${items.length} in deze selectie · meest recent eerst</p></div>
-    ${demo ? '' : `<button class="button secondary" data-action="backup">${icon('download', 16)} JSON-back-up</button>`}</div>
-    ${tradeTable(recent, true)}
-    ${length > 1 ? `<div class="pagination"><button class="button secondary" data-action="prev" ${page === 1 ? 'disabled' : ''}>Vorige</button><span>${page} / ${length}</span><button class="button secondary" data-action="next" ${page === length ? 'disabled' : ''}>Volgende</button></div>` : ''}
-  </section>`;
+  const recent = [...matching].reverse().slice((page - 1) * 30, page * 30);
+  return `<div class="journal-layout">
+    <section class="panel">
+      <div class="panel-head"><div><h2>Handelskalender</h2><p>Gesloten trades · USD</p></div></div>
+      <div class="journal-cards">
+        <div><div class="label">Gerealiseerde P&L</div><div class="value ${tone(s.pnl)}">${cash(s.total ? s.pnl : null, true)}</div><div class="hint">${s.total} gesloten trades</div></div>
+        <div><div class="label">Winrate</div><div class="value">${percent(s.winRate)}</div><div class="hint">Drawdown · ${cash(s.drawdown)}</div></div>
+      </div>
+      ${calendar(items)}
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h2>Accounttrades</h2><p>${calendarDay ? date(calendarDay) : 'Alle dagen'} · ${matching.length} gesloten</p></div>
+      ${demo || !trades.length ? '' : `<button class="button secondary" data-action="backup">${icon('download', 16)} JSON-back-up</button>`}</div>
+      ${matching.length ? tradeTable(recent, true) : '<div class="empty table-empty">Geen gesloten trades in deze selectie.</div>'}
+      ${length > 1 ? `<div class="pagination"><button class="button secondary" data-action="prev" ${page === 1 ? 'disabled' : ''}>Vorige</button><span>${page} / ${length}</span><button class="button secondary" data-action="next" ${page === length ? 'disabled' : ''}>Volgende</button></div>` : ''}
+    </section>
+  </div>`;
 }
-
 function analysis(items) {
   if (!items.length) return empty();
   const s = summary(items);
@@ -228,18 +298,19 @@ function render() {
   const title = tabs.find(([id]) => id === tab)[1];
   const description = {
     overview: 'Je trades en resultaat in één overzicht.',
-    journal: 'Bekijk je prijzen, account en notities per gesloten trade.',
+    journal: 'Handelskalender en accounttrades.',
     analysis: 'Bekijk hoe je long- en shorttrades per weekdag uitpakken.',
     simulation: 'Verken mogelijke saldopaden op basis van je eigen trade-uitkomsten.',
   }[tab];
-  host.innerHTML = `<div class="layout">
-    <aside class="sidebar">
-      <a class="brand" href="#overview"><span>${icon('brand', 23)}</span><div>Trade Journal</div></a>
-      <nav aria-label="Hoofdnavigatie">${tabs.map(([id, label, name]) => `<a href="#${id}" class="nav-link ${id === tab ? 'active' : ''}" ${id === tab ? 'aria-current="page"' : ''}>${icon(name, 19)} ${label}</a>`).join('')}</nav>
-      <div class="sidebar-foot">${icon('shield', 18)} <div><strong>Lokaal journaal</strong><small>Opgeslagen in deze browser</small></div></div>
+  host.innerHTML = `<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="shell">
+    <aside class="desk-sidebar">
+      <a class="brand" href="#overview" aria-label="Account Desk · Overzicht">${deskLogo}<div><strong>Account Desk</strong><span class="sub">Tradovate · Tradejournaal</span></div></a>
+      <nav class="nav" aria-label="Dashboard"><span class="nav-group" aria-hidden="true">Trading</span>${tabs.map(([id, label, name]) => `<a href="#${id}" class="nav-link ${id === tab ? 'active' : ''}" aria-label="${label}" ${id === tab ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(name, 18)}</span><span class="nav-label">${label}</span></a>`).join('')}</nav>
+      ${themePicker()}
+      <div class="sidebar-note">${icon('shield', 18)} <div><strong>Lokaal journaal</strong><small>Gegevens in deze browser</small></div></div>
     </aside>
-    <main>
-      <header class="page-head"><div><h1>${title}</h1><p>${description}</p></div><button class="button primary" data-action="import">${icon('upload', 17)} Importeer trades</button></header>
+    <main class="desk-main">
+      <header class="heading"><div class="page-identity"><h1>${title}</h1><p class="page-meta">${description}</p></div><div class="top tools"><button class="button primary" data-action="import" ${!journalStore ? 'disabled' : ''}>${icon('upload', 17)} Importeer trades</button></div></header>
       <div id="notice" role="status" aria-live="polite"></div>
       ${demo ? '<div class="demo-banner"><span>Je bekijkt fictieve trades.</span><button class="text-btn" data-action="close-demo">Sluit voorbeeld</button></div>' : ''}
       ${source().length ? filterBar() : ''}
@@ -263,6 +334,7 @@ function render() {
     </form>
   </dialog>`;
 
+  if (loading) announce('Lokale database wordt geopend…');
   if (storageWarning) announce(storageWarning, true);
   chartObserver?.disconnect();
   const canvas = host.querySelector('#chart');
@@ -300,13 +372,16 @@ function draw(canvas, { values, range, labels }) {
   const x = (i) => left + i * (right - left) / Math.max(1, values.length - 1);
   const y = (v) => bottom - (v - low) * (bottom - top) / (high - low);
 
-  ctx.font = '12px system-ui, sans-serif';
+  const colors = getComputedStyle(canvas);
+  const accent = colors.getPropertyValue('--accent').trim();
+  const line = range ? accent : colors.getPropertyValue(values.at(-1) < 0 ? '--red' : '--positive').trim();
+  ctx.font = '12px Archivo, system-ui, sans-serif';
   ctx.textAlign = 'right';
   const axisMoney = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'USD', maximumFractionDigits: max - min < 5 ? 2 : 0 });
   for (let i = 0; i <= 4; i += 1) {
     const v = low + (high - low) * i / 4;
-    ctx.strokeStyle = '#e9edf0';
-    ctx.fillStyle = '#526570';
+    ctx.strokeStyle = colors.getPropertyValue('--border-strong').trim();
+    ctx.fillStyle = colors.getPropertyValue('--muted').trim();
     ctx.beginPath();
     ctx.moveTo(left, y(v));
     ctx.lineTo(right, y(v));
@@ -325,7 +400,7 @@ function draw(canvas, { values, range, labels }) {
     range.forEach(([lower], i) => i === 0 ? ctx.moveTo(x(i), y(lower)) : ctx.lineTo(x(i), y(lower)));
     for (let i = range.length - 1; i >= 0; i -= 1) ctx.lineTo(x(i), y(range[i][2]));
     ctx.closePath();
-    ctx.fillStyle = '#0c846527';
+    ctx.fillStyle = accent + '27';
     ctx.fill();
   } else {
     ctx.beginPath();
@@ -334,8 +409,8 @@ function draw(canvas, { values, range, labels }) {
     ctx.lineTo(right, y(0));
     ctx.closePath();
     const fill = ctx.createLinearGradient(0, top, 0, bottom);
-    fill.addColorStop(0, '#168a653a');
-    fill.addColorStop(1, '#168a6509');
+    fill.addColorStop(0, line + '34');
+    fill.addColorStop(1, line + '06');
     ctx.fillStyle = fill;
     ctx.fill();
   }
@@ -343,11 +418,11 @@ function draw(canvas, { values, range, labels }) {
   values.forEach((value, i) => i === 0 ? ctx.moveTo(x(i), y(value)) : ctx.lineTo(x(i), y(value)));
   ctx.lineWidth = 2;
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#087355';
+  ctx.strokeStyle = line;
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(right, y(values.at(-1)), 4, 0, Math.PI * 2);
-  ctx.fillStyle = '#087355';
+  ctx.fillStyle = line;
   ctx.fill();
 }
 
@@ -432,7 +507,7 @@ host.addEventListener('change', (event) => {
   if (target.id === 'import-account' && importFile) previewImport(importFile);
 });
 
-host.addEventListener('submit', (event) => {
+host.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (event.target.id === 'sim-form') {
     const data = new FormData(event.target);
@@ -441,20 +516,49 @@ host.addEventListener('submit', (event) => {
     render();
   }
   if (event.target.id === 'note-form') {
-    const note = new FormData(event.target).get('note').trim();
-    if (save(trades.map((trade) => tradeKey(trade) === noteKey ? { ...trade, note } : trade))) {
+    const form = event.target;
+    const note = new FormData(form).get('note').trim();
+    const button = form.querySelector('button.primary');
+    button.disabled = true;
+    try {
+      if (!await journalStore.note(noteKey, note)) throw new Error('Trade niet gevonden.');
+      trades = await journalStore.list();
       render();
       announce('Notitie opgeslagen.');
-    } else {
-      host.querySelector('#note-error').textContent = 'Notitie kon niet lokaal worden opgeslagen.';
+    } catch {
+      form.querySelector('#note-error').textContent = 'Notitie kon niet lokaal worden opgeslagen.';
+      button.disabled = false;
     }
   }
 });
 
-host.addEventListener('click', (event) => {
+host.addEventListener('click', async (event) => {
   const button = event.target.closest('button');
   if (!button) return;
   const dialog = host.querySelector('#import-dialog');
+  if (button.dataset.themeChoice) {
+    setTheme(button.dataset.themeChoice);
+    try { localStorage.setItem('account-desk-theme', theme); } catch { /* Optional display preference. */ }
+    render();
+    host.querySelector('[data-theme-choice="' + theme + '"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (button.dataset.monthShift) {
+    calendarMonth = shiftMonth(calendarMonth || (selected().at(-1)?.exitTime ?? today).slice(0, 7), Number(button.dataset.monthShift));
+    calendarDay = '';
+    page = 1;
+    render();
+    host.querySelector('[data-month-shift="' + button.dataset.monthShift + '"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (button.dataset.calendarDay) {
+    calendarMonth = button.dataset.visibleMonth;
+    calendarDay = calendarDay === button.dataset.calendarDay ? '' : button.dataset.calendarDay;
+    page = 1;
+    render();
+    host.querySelector('[data-calendar-day="' + button.dataset.calendarDay + '"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (button.hasAttribute('data-note')) {
     noteKey = button.dataset.note;
     host.querySelector('#note-text').value = trades.find((trade) => tradeKey(trade) === noteKey)?.note ?? '';
@@ -475,24 +579,48 @@ host.addEventListener('click', (event) => {
     case 'close-dialog': dialog.close(); break;
     case 'close-note': host.querySelector('#note-dialog').close(); break;
     case 'commit-import': {
-      if (!stagedImport) break;
-      const merged = mergeTrades(trades, stagedImport);
-      if (!save(merged.trades)) {
-        dialog.querySelector('#file-report').textContent = 'Opslaan is mislukt. De browseropslag is vol of geblokkeerd.';
-        break;
+      if (!journalStore || !stagedImport) break;
+      button.disabled = true;
+      try {
+        const merged = await journalStore.add(stagedImport);
+        trades = merged.trades;
+        demo = false;
+        calendarDay = '';
+        calendarMonth = '';
+        updateFilters(defaultFilters());
+        announce(merged.added + ' trades toegevoegd. ' + merged.duplicates + ' dubbele trades overgeslagen.');
+      } catch {
+        dialog.querySelector('#file-report').textContent = 'Opslaan is mislukt. Controleer de toegang tot de lokale database.';
+        button.disabled = false;
       }
-      demo = false;
-      storageWarning = '';
-      updateFilters(defaultFilters());
-      announce(merged.added + ' trades toegevoegd. ' + merged.duplicates + ' dubbele trades overgeslagen.');
       break;
     }
+    case 'today-journal':
+      calendarMonth = today.slice(0, 7);
+      calendarDay = today;
+      location.hash = 'journal';
+      break;
+    case 'current-month':
+      calendarMonth = today.slice(0, 7);
+      calendarDay = '';
+      page = 1;
+      render();
+      break;
+    case 'all-days':
+      calendarDay = '';
+      page = 1;
+      render();
+      break;
     case 'demo':
+      calendarDay = '';
+      calendarMonth = '';
       demoTrades = sample();
       demo = true;
       updateFilters(defaultFilters());
       break;
     case 'close-demo':
+      calendarDay = '';
+      calendarMonth = '';
       demo = false;
       updateFilters(defaultFilters());
       break;
@@ -504,17 +632,32 @@ host.addEventListener('click', (event) => {
 });
 
 window.addEventListener('hashchange', () => { page = 1; render(); });
-window.addEventListener('storage', (event) => {
-  if (event.key === storageKey) {
+async function loadJournal() {
+  try {
+    journalStore = await connectJournal();
+    let legacy = null;
     try {
-      const updated = JSON.parse(event.newValue ?? '[]');
-      if (!Array.isArray(updated)) throw new Error('Onbekend formaat');
-      trades = updated;
-      sim = null;
-      if (!host.querySelector('dialog[open]')) render();
-    } catch {
-      announce('Een wijziging in een ander venster kon niet worden gelezen.', true);
+      if (!localStorage.getItem('trade-journal-idb-migrated')) legacy = localStorage.getItem(storageKey);
+    } catch { /* A browser may disable access to the previous store. */ }
+    if (legacy) {
+      try {
+        const parsed = JSON.parse(legacy);
+        if (!Array.isArray(parsed)) throw new Error('Onbekend formaat');
+        await journalStore.add(parsed);
+        try { localStorage.setItem('trade-journal-idb-migrated', '1'); } catch { /* Reimport is idempotent. */ }
+      } catch {
+        storageWarning = 'Bestaande gegevens konden niet naar de database worden overgezet.';
+      }
     }
+    trades = await journalStore.list();
+  } catch {
+    journalStore = null;
+    storageWarning = 'Lokale database niet beschikbaar. Open het dashboard via localhost in een gewone browser.';
+  } finally {
+    loading = false;
+    render();
   }
-});
+}
+
 render();
+void loadJournal();
