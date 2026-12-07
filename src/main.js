@@ -66,6 +66,12 @@ let page = 1;
 let sim = null;
 let chartObserver;
 let importFile = null;
+const importHints = {
+  tradovate: 'Gebruik in Tradovate <strong>Reports → Performance</strong> en exporteer als CSV.',
+  topstepx: 'Gebruik in TopstepX <strong>Trades → Export</strong> (met kosten) of <strong>Orders → Export</strong>. Bij Orders berekent het journaal de bruto P&L uit de fills.',
+};
+let importPlatform = 'tradovate';
+try { if (importHints[localStorage.getItem('trade-journal-import-platform')]) importPlatform = localStorage.getItem('trade-journal-import-platform'); } catch { /* Optional preference. */ }
 let stagedImport = null;
 let stagedLedger = null;
 let noteKey = null;
@@ -333,7 +339,8 @@ function render() {
   </div>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="dialog-top"><h2 id="import-title">Importeer trades</h2><button class="icon-btn" data-action="close-dialog" aria-label="Sluiten">${icon('close')}</button></div>
-    <p>Gebruik <strong>Reports → Performance</strong> in Tradovate of <strong>Trades → Export</strong> in TopstepX. Controleer het resultaat voor je trades toevoegt.</p>
+    <label class="account-field">Platform<select id="import-platform"><option value="tradovate">Tradovate</option><option value="topstepx">TopstepX</option></select></label>
+    <p><span id="import-hint">${importHints[importPlatform]}</span> Controleer het resultaat voor je trades toevoegt.</p>
     <label class="account-field">Accountnaam (optioneel)<input id="import-account" maxlength="80" list="known-import-accounts" placeholder="Bijv. Sim of Evaluatie"><small>Gebruik dezelfde naam bij overlappende exports van dit account.</small></label>
     <label id="drop-zone" class="drop-zone">${icon('upload', 25)}<strong>Kies een bestand of sleep het hierheen</strong><small>CSV, JSON, XLSX of XLS · max. 10 MB</small>
       <input id="file-input" type="file" accept=".csv,.json,.xlsx,.xls"></label>
@@ -467,7 +474,7 @@ async function previewImport(file) {
   report.textContent = 'Bezig met lezen…';
   try {
     const account = host.querySelector('#import-account').value.trim();
-    const parsed = await readTrades(file, account);
+    const parsed = await readTrades(file, account, importPlatform);
     if (version !== previewVersion || !report.isConnected) return;
     const merged = mergeTrades(trades, parsed.trades);
     const finance = parsed.ledger ? mergeFinance(ledger, parsed.ledger) : null;
@@ -529,6 +536,12 @@ host.addEventListener('change', (event) => {
   }
   if (target.id === 'file-input' && target.files[0]) previewImport(target.files[0]);
   if (target.id === 'import-account' && importFile) previewImport(importFile);
+  if (target.id === 'import-platform') {
+    importPlatform = importHints[target.value] ? target.value : 'tradovate';
+    try { localStorage.setItem('trade-journal-import-platform', importPlatform); } catch { /* Optional preference. */ }
+    host.querySelector('#import-hint').innerHTML = importHints[importPlatform];
+    if (importFile) previewImport(importFile);
+  }
 });
 
 host.addEventListener('submit', async (event) => {
@@ -621,6 +634,8 @@ host.addEventListener('click', async (event) => {
       previewVersion += 1;
       dialog.querySelector('#file-input').value = '';
       dialog.querySelector('#import-account').value = '';
+      dialog.querySelector('#import-platform').value = importPlatform;
+      dialog.querySelector('#import-hint').innerHTML = importHints[importPlatform];
       dialog.querySelector('#file-report').textContent = '';
       dialog.querySelector('[data-action="commit-import"]').disabled = true;
       dialog.showModal();

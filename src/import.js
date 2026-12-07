@@ -26,6 +26,7 @@ const key = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '
 const clean = (value) => String(value ?? '').trim();
 const cell = (map, field) => headers[field].map((name) => map.get(name)).find((value) => clean(value) !== '');
 const isTopstepX = (map) => ['contractname', 'enteredat', 'exitedat'].every((name) => map.has(name));
+const isTopstepOrders = (map) => ['contractname', 'status', 'side', 'filledat', 'executeprice'].every((name) => map.has(name));
 const looksLikeTrades = (map) => cell(map, 'symbol') !== undefined
   && ['netPnl', 'pnl'].some((field) => cell(map, field) !== undefined)
   && (cell(map, 'exitTime') !== undefined || ['buyTime', 'sellTime'].every((field) => cell(map, field) !== undefined));
@@ -140,7 +141,10 @@ function sheetRows(workbook) {
       throw new Error('Het werkblad is te groot. Exporteer een kortere periode met alleen de rapportkolommen.');
     }
     const rows = utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null, blankrows: true });
-    const header = rows.slice(0, 25).findIndex((columns) => looksLikeTrades(new Map(columns.map((value) => [key(value), true]))));
+    const header = rows.slice(0, 25).findIndex((columns) => {
+      const map = new Map(columns.map((value) => [key(value), true]));
+      return looksLikeTrades(map) || isTopstepOrders(map);
+    });
     if (header < 0) continue;
     const columns = rows[header].map(key);
     for (let index = header + 1; index < rows.length; index += 1) {
@@ -154,9 +158,116 @@ function sheetRows(workbook) {
   return result;
 }
 
-const FORMAT_ERROR = 'Geen gesloten trades gevonden. Gebruik TopstepX → Trades → Export, Tradovate → Reports → Performance of een bestand met symbool, sluittijd en P&L.';
+const FORMAT_ERRORS = {
+  tradovate: 'Geen gesloten trades gevonden. Gebruik in Tradovate Reports → Performance en exporteer als CSV.',
+  topstepx: 'Geen gesloten trades gevonden. Gebruik in TopstepX Trades → Export of Orders → Export.',
+  '': 'Geen gesloten trades gevonden. Gebruik TopstepX → Trades of Orders → Export, Tradovate → Reports → Performance of een bestand met symbool, sluittijd en P&L.',
+};
 
-export async function readTrades(file, account = '') {
+// Dollars per full point of price movement for one contract.
+const POINT_VALUES = {
+  MNQ: 2, NQ: 20, MES: 5, ES: 50, MYM: 0.5, YM: 5, M2K: 5, RTY: 50, NKD: 5,
+  MGC: 10, GC: 100, SIL: 1000, SI: 5000, MHG: 2500, HG: 25000, PL: 50,
+  MCL: 100, QM: 500, CL: 1000, QG: 2500, NG: 10000,
+  M6E: 12500, '6E': 125000, M6B: 6250, '6B': 62500, M6A: 10000, '6A': 100000, '6C': 100000, '6J': 12500000,
+  ZT: 2000, ZF: 1000, ZN: 1000, TN: 1000, ZB: 1000, UB: 1000,
+  ZC: 50, ZS: 50, ZW: 50, ZL: 600, ZM: 100, HE: 400, LE: 400, MBT: 0.1, MET: 0.1,
+};
+
+export function pointValue(symbol) {
+  const text = clean(symbol).toUpperCase().replace(/^\//, '');
+  const root = text.includes('.') ? text.split('.')[3] : text.match(/^([A-Z0-9]{1,4}?)[FGHJKMNQUVXZ]\d{1,2}$/)?.[1];
+  return POINT_VALUES[root] ?? null;
+}
+
+const orderSide = (value) => ({ bid: 1, buy: 1, ask: -1, sell: -1 })[clean(value).toLowerCase()] ?? 0;
+const byId = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+
+// TopstepX Orders → Export lists fills, not round trips: rebuild closed trades FIFO per account and contract.
+function ordersToTrades(rows, account) {
+  const trades = [];
+  const errors = [];
+  const notes = [];
+  let rejected = 0;
+  const reject = (label, message) => {
+    rejected += 1;
+    if (errors.length < 5) errors.push(label + ' · ' + message);
+  };
+  const groups = new Map();
+  for (const { map, label } of rows) {
+    if (clean(map.get('status')).toLowerCase() !== 'filled') continue;
+    const symbol = clean(map.get('contractname')).toUpperCase();
+    const dir = orderSide(map.get('side'));
+    const quantity = money(map.get('size'));
+    const price = money(map.get('executeprice'));
+    const time = clock(map.get('filledat'));
+    const tradeDay = clock(map.get('tradeday'), false, true);
+    if (!symbol || symbol.length > 40 || !dir || !Number.isInteger(quantity) || quantity <= 0 || price === null || !time) {
+      reject(label, 'Controleer contract, kant, aantal, prijs en filltijd.');
+      continue;
+    }
+    const acct = (clean(map.get('accountname')) || account).slice(0, 80);
+    const group = acct + '\u0000' + symbol;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push({
+      label, symbol, account: acct, dir, quantity, price, time, tradeDay,
+      id: clean(map.get('id')).slice(0, 100),
+      closing: clean(map.get('positiondisposition')).toLowerCase() === 'closing',
+    });
+  }
+
+  for (const fills of groups.values()) {
+    const { symbol } = fills[0];
+    const value = pointValue(symbol);
+    if (value === null) {
+      for (const fill of fills) reject(fill.label, 'Onbekende puntwaarde voor ' + symbol + '.');
+      continue;
+    }
+    fills.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : byId(a.id, b.id)));
+    const lots = [];
+    let skipped = 0;
+    for (const fill of fills) {
+      let remaining = fill.quantity;
+      let closed = 0;
+      let pnl = 0;
+      let cost = 0;
+      const first = lots[0];
+      while (remaining > 0 && lots.length && lots[0].dir !== fill.dir) {
+        const lot = lots[0];
+        const take = Math.min(lot.quantity, remaining);
+        closed += take;
+        cost += lot.price * take;
+        pnl += (fill.price - lot.price) * take * lot.dir * value;
+        lot.quantity -= take;
+        remaining -= take;
+        if (!lot.quantity) lots.shift();
+      }
+      if (closed) {
+        const long = first.dir === 1;
+        trades.push({
+          symbol, account: fill.account, quantity: closed, side: long ? 'Long' : 'Short',
+          entryTime: first.time, exitTime: fill.time,
+          entryPrice: Math.round(cost / closed * 1e6) / 1e6, exitPrice: fill.price,
+          buyFillId: long ? first.id : fill.id, sellFillId: long ? fill.id : first.id,
+          ...(fill.tradeDay ? { tradeDay: fill.tradeDay } : {}),
+          pnl: Math.round(pnl * 100) / 100, net: false, note: '',
+        });
+      }
+      if (remaining > 0 && !closed && fill.closing) {
+        skipped += remaining;
+        continue;
+      }
+      if (remaining > 0) lots.push({ dir: fill.dir, quantity: remaining, price: fill.price, time: fill.time, id: fill.id });
+    }
+    const open = lots.reduce((total, lot) => total + lot.quantity, 0);
+    if (skipped) notes.push(symbol + ' · ' + skipped + ' contract(en) gesloten zonder opening in deze export, niet meegeteld.');
+    if (open) notes.push(symbol + ' · ' + open + ' contract(en) nog open aan het einde van de export, niet meegeteld.');
+  }
+  return { trades, rejected, errors: [...errors, ...notes] };
+}
+
+export async function readTrades(file, account = '', platform = '') {
+  const FORMAT_ERROR = FORMAT_ERRORS[platform] ?? FORMAT_ERRORS[''];
   if (file.size > 10 * 1024 * 1024) throw new Error('Dit bestand is groter dan 10 MB. Exporteer een kortere periode.');
   const extension = file.name.split('.').at(-1)?.toLowerCase();
   let rows;
@@ -201,6 +312,11 @@ export async function readTrades(file, account = '') {
   }
   if (!rows.length && !ledger) throw new Error(FORMAT_ERROR);
   if (!backup && rows.length > 20000) throw new Error('Dit bestand bevat meer dan 20.000 rijen. Exporteer een kortere periode.');
+  if (!backup && rows.length && isTopstepOrders(rows[0].map)) {
+    const result = ordersToTrades(rows, clean(account));
+    if (!result.trades.length && !result.errors.length) throw new Error(FORMAT_ERROR);
+    return { ...result, ledger };
+  }
 
   const trades = [];
   const errors = [];

@@ -39,11 +39,13 @@ Gebruik steeds hetzelfde browserprofiel en hetzelfde adres. Je journaal blijft b
 
 ## Importeren
 
-1. Kies in **Tradovate** voor **Reports → Performance**. Kies in **TopstepX** je account en open **Trades → Export**. Exporteer de gewenste periode als CSV. [TopstepX Exporting Trades](https://help.topstep.com/en/articles/14434175-topstepx)
-2. Klik op **Importeer trades**. Gebruik voor elk account een eigen naam, bijvoorbeeld *Topstep Combine* of *Express Funded*. Gebruik bij herimport van hetzelfde account diezelfde naam. Een accountnaam uit het bestand heeft voorrang.
+1. Kies in **Tradovate** voor **Reports → Performance**. Kies in **TopstepX** je account en open **Trades → Export** of **Orders → Export**. Exporteer de gewenste periode als CSV. [TopstepX Exporting Trades](https://help.topstep.com/en/articles/14434175-topstepx)
+2. Klik op **Importeer trades** en kies het platform: **Tradovate** of **TopstepX**. Gebruik voor elk account een eigen naam, bijvoorbeeld *Topstep Combine* of *Express Funded*. Gebruik bij herimport van hetzelfde account diezelfde naam. Een accountnaam uit het bestand heeft voorrang.
 3. Selecteer een CSV, XLSX, XLS of JSON. Controleer het aantal nieuwe, dubbele en overgeslagen regels. Klik op **Voeg trades toe**.
 
-Iedere geldige rapportregel telt als één gesloten trade of gesloten deeltrade. Gebruik de **Tradovate Performance**-export of **TopstepX Trades**-export ook als bron voor Excel en JSON. [Tradovate-platformdocumentatie](https://www.tradovate.com/platform/tradovate-release-notes/) · [Voorbeeldkolommen van een Performance-CSV](https://inquant.app/guides/tradovate-performance-csv)
+Iedere geldige rapportregel telt als één gesloten trade of gesloten deeltrade.
+
+Een **TopstepX Orders**-export bevat fills in plaats van trades. Het journaal koppelt openings- en sluitfills per account en contract (FIFO) en berekent de P&L met de puntwaarde van het contract, bijvoorbeeld $2 per punt voor MNQ. Die P&L is bruto, want de Orders-export bevat geen kosten. Posities die buiten de export zijn geopend of nog openstaan worden gemeld en niet meegeteld. Gebruik de Trades-export als je netto P&L wilt. Gebruik de **Tradovate Performance**-export of **TopstepX Trades**-export ook als bron voor Excel en JSON. [Tradovate-platformdocumentatie](https://www.tradovate.com/platform/tradovate-release-notes/) · [Voorbeeldkolommen van een Performance-CSV](https://inquant.app/guides/tradovate-performance-csv)
 
 ## Wat je ziet
 

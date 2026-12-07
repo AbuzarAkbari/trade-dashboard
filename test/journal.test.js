@@ -93,6 +93,55 @@ test('scheidt onbekende richting en ongeldige regels en weigert een orderschema'
   await assert.rejects(() => readTrades(new File(['Order ID,Contract,Filled Qty,Status\n1,MNQZ6,1,Filled'], 'orders.csv')), /Geen gesloten trades/);
 });
 
+const ordersHeader = 'Id,AccountName,ContractName,Status,Type,Size,Side,CreatedAt,TradeDay,FilledAt,CancelledAt,TriggeredAt,StopPrice,LimitPrice,ExecutePrice,TriggeredPrice,PositionDisposition,CreationDisposition,RejectionReason,ExchangeOrderId,PlatformOrderId';
+const order = (id, contract, status, size, side, time, price, disposition) =>
+  [id, 'PRAC-1', contract, status, 'Market', size, side, time, '12/07/2026 00:00:00 -06:00', status === 'Filled' ? time : '', '', '', '', '', price, '', disposition, 'Trader', '', '', ''].join(',');
+const ordersCsv = (...rows) => new File(['﻿' + [ordersHeader, ...rows].join('\r\n')], 'orders_export.csv');
+
+test('bouwt trades uit een TopstepX Orders-export met FIFO, flip en open posities', async () => {
+  const { trades, rejected, errors } = await readTrades(ordersCsv(
+    order(1, 'MNQZ6', 'Filled', 15, 'Bid', '12/07/2026 20:36:30 +01:00', '26420.250000000', 'Opening'),
+    order(2, 'MNQZ6', 'Filled', 15, 'Ask', '12/07/2026 20:36:37 +01:00', '26419.500000000', 'Closing'),
+    order(3, 'MNQZ6', 'Cancelled', 5, 'Bid', '12/07/2026 20:37:00 +01:00', '', ''),
+    order(4, 'MESZ6', 'Filled', 1, 'Ask', '12/07/2026 20:38:00 +01:00', '6800', 'Opening'),
+    order(5, 'MESZ6', 'Filled', 1, 'Ask', '12/07/2026 20:39:00 +01:00', '6810', 'Opening'),
+    order(6, 'MESZ6', 'Filled', 3, 'Bid', '12/07/2026 20:40:00 +01:00', '6790', 'Closing'),
+    order(7, 'MESZ6', 'Filled', 1, 'Ask', '12/07/2026 20:41:00 +01:00', '6795', 'Closing'),
+    order(8, 'MYMZ6', 'Filled', 2, 'Ask', '12/07/2026 20:42:00 +01:00', '48000', 'Closing'),
+  ), 'Genegeerd');
+  assert.equal(rejected, 0);
+  const rowsOf = (list) => list.map((t) => [t.symbol, t.side, t.quantity, t.entryPrice, t.exitPrice, t.pnl, t.buyFillId, t.sellFillId]).sort();
+  assert.deepEqual(rowsOf(trades), [
+    ['MESZ6', 'Long', 1, 6790, 6795, 25, '6', '7'],
+    ['MESZ6', 'Short', 2, 6805, 6790, 150, '6', '4'],
+    ['MNQZ6', 'Long', 15, 26420.25, 26419.5, -22.5, '1', '2'],
+  ]);
+  const mnq = trades.find((t) => t.symbol === 'MNQZ6');
+  assert.equal(mnq.account, 'PRAC-1');
+  assert.equal(mnq.entryTime, '2026-12-07T19:36:30.000Z');
+  assert.equal(mnq.tradeDay, '2026-12-07');
+  assert.equal(mnq.net, false);
+  assert.match(errors.join('\n'), /MYMZ6 · 2 contract\(en\) gesloten zonder opening/);
+  const again = await readTrades(ordersCsv(
+    order(1, 'MNQZ6', 'Filled', 15, 'Bid', '12/07/2026 20:36:30 +01:00', '26420.25', 'Opening'),
+    order(2, 'MNQZ6', 'Filled', 15, 'Ask', '12/07/2026 20:36:37 +01:00', '26419.5', 'Closing'),
+    order(9, 'MNQZ6', 'Filled', 1, 'Bid', '12/07/2026 21:00:00 +01:00', '26400', 'Opening'),
+  ));
+  assert.equal(mergeTrades(trades, again.trades).added, 0);
+  assert.match(again.errors[0], /MNQZ6 · 1 contract\(en\) nog open/);
+});
+
+test('weigert Orders-regels met onbekende puntwaarde en geeft een platformgerichte foutmelding', async () => {
+  const { trades, rejected, errors } = await readTrades(ordersCsv(
+    order(1, 'XYZZ6', 'Filled', 1, 'Bid', '12/07/2026 20:36:30 +01:00', '10', 'Opening'),
+  ));
+  assert.equal(trades.length, 0);
+  assert.equal(rejected, 1);
+  assert.match(errors[0], /Onbekende puntwaarde voor XYZZ6/);
+  await assert.rejects(() => readTrades(new File(['a,b\n1,2'], 'x.csv'), '', 'topstepx'), /Orders → Export/);
+  await assert.rejects(() => readTrades(new File(['a,b\n1,2'], 'x.csv'), '', 'tradovate'), /Reports → Performance/);
+});
+
 test('importeert genormaliseerde JSON en trekt kosten hooguit één keer af', async () => {
   const row = { symbol: 'MNQZ6', account: 'Sim', side: 'short', exitTime: '2026-10-29T09:30:02-04:00', pnl: 'USD 10.00', fees: 3 };
   const { trades, rejected } = await readTrades(json({ data: [row, { ...row, netPnl: 8 }, { ...row, currency: 'EUR' }] }), 'Anders');
