@@ -1,0 +1,21 @@
+{
+  "name": "trade-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --strictPort",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "idb": "8.0.3",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9",
+    "vite": "6.4.6",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

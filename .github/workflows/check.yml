@@ -1,0 +1,38 @@
+name: Test en bouw
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  journal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trade-journal
+          path: dist/index.html
+          if-no-files-found: error
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bouw en start via Docker Compose
+        run: docker compose up --build --wait --wait-timeout 60
+      - name: Controleer het dashboard
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:4297/ --output dashboard.html
+          grep -F '<title>Account Desk · Tradovate</title>' dashboard.html
+      - name: Ruim de testcontainer op
+        if: always()
+        run: docker compose down

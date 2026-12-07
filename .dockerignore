@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!vite.config.js
+!index.html
+!src/
+!src/*.js
+!src/*.css
+!src/assets/
+!src/assets/archivo.woff2
+!src/assets/OFL.txt
