@@ -2,6 +2,8 @@ import './desk-theme.css';
 import './style.css';
 import { monthGrid, shiftMonth } from './calendar.js';
 import { connectJournal } from './store.js';
+import { emptyFinance, mergeFinance } from './finance.js';
+import { escape, financeForm, financeView, saveFinanceForm } from './finance-ui.js';
 import { backupData, mergeTrades, readTrades, tradeKey } from './import.js';
 import { equityByDay, monteCarlo, summary, weekdayStats } from './stats.js';
 
@@ -15,6 +17,7 @@ const dayLabel = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'shor
 const icons = {
   overview: '<path d="M3.3 18a8.7 8.7 0 1 1 17.4 0M12 18l4.3-5.3"/><circle cx="12" cy="18" r="1" fill="currentColor"/>',
   journal: '<rect x="3.3" y="4.7" width="17.4" height="16" rx="2.7"/><path d="M3.3 10h17.4M8 2.7v4M16 2.7v4M8 14.7h2.7m2.6 0H16"/>',
+  accounts: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18m-14 5h4"/>',
   stats: '<path d="M4 20h16M8 16v-4m4 4V8m4 8V4"/>',
   simulation: '<path d="M3 18h18M4 16l5-6 4 2 6-7M4 15l5-2 4 2 6-3"/>',
   upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
@@ -26,7 +29,7 @@ const icons = {
   filter: '<path d="M4 6h16M7 12h10m-7 6h4"/>',
 };
 const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
-const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
 const cash = (value, signed = false) => value === null ? '—' : (signed && value > 0 ? '+' : '') + fmt.format(value);
 const percent = (value) => value === null ? '—' : rate.format(value);
 const tone = (value) => value > 0 ? 'positive' : value < 0 ? 'negative' : '';
@@ -36,6 +39,7 @@ const displayTime = (value) => value ? value.slice(0, 10).split('-').reverse().j
 const tabs = [
   ['overview', 'Overzicht', 'overview'],
   ['journal', 'Dagjournaal', 'journal'],
+  ['finance', 'Accounts', 'accounts'],
   ['analysis', 'Statistieken', 'stats'],
   ['simulation', 'Monte Carlo', 'simulation'],
 ];
@@ -47,6 +51,8 @@ const themes = [
 let theme = 'kobalt';
 let trades = [];
 let journalStore;
+let ledger = emptyFinance();
+let financeAccount = '';
 let storageWarning = '';
 let loading = true;
 let calendarMonth = '';
@@ -61,6 +67,7 @@ let sim = null;
 let chartObserver;
 let importFile = null;
 let stagedImport = null;
+let stagedLedger = null;
 let noteKey = null;
 
 const defaultFilters = () => ({ from: '', to: '', account: '', symbol: '', side: '' });
@@ -299,6 +306,7 @@ function render() {
   const description = {
     overview: 'Je trades en resultaat in één overzicht.',
     journal: 'Handelskalender en accounttrades.',
+    finance: 'Gekochte accounts, kosten en payouts.',
     analysis: 'Bekijk hoe je long- en shorttrades per weekdag uitpakken.',
     simulation: 'Verken mogelijke saldopaden op basis van je eigen trade-uitkomsten.',
   }[tab];
@@ -310,20 +318,21 @@ function render() {
       <div class="sidebar-note">${icon('shield', 18)} <div><strong>Lokaal journaal</strong><small>Gegevens in deze browser</small></div></div>
     </aside>
     <main class="desk-main">
-      <header class="heading"><div class="page-identity"><h1>${title}</h1><p class="page-meta">${description}</p></div><div class="top tools"><button class="button primary" data-action="import" ${!journalStore ? 'disabled' : ''}>${icon('upload', 17)} Importeer trades</button></div></header>
+      <header class="heading"><div class="page-identity"><h1>${title}</h1><p class="page-meta">${description}</p></div><div class="top tools">${tab === 'finance' && (ledger.accounts.length || ledger.entries.length) ? `<button class="button secondary" data-action="backup">${icon('download', 16)} JSON-back-up</button>` : ''}<button class="button primary" data-action="import" ${!journalStore ? 'disabled' : ''}>${icon('upload', 17)} Importeer trades</button></div></header>
       <div id="notice" role="status" aria-live="polite"></div>
-      ${demo ? '<div class="demo-banner"><span>Je bekijkt fictieve trades.</span><button class="text-btn" data-action="close-demo">Sluit voorbeeld</button></div>' : ''}
-      ${source().length ? filterBar() : ''}
-      ${({ overview, journal, analysis, simulation })[tab](items)}
-      ${items.length ? `<footer>${statusFor(items)}<span>${displayTime(items[0].exitTime).slice(0, 10)} — ${displayTime(items.at(-1).exitTime).slice(0, 10)}</span></footer>` : ''}
+      ${demo && tab !== 'finance' ? '<div class="demo-banner"><span>Je bekijkt fictieve trades.</span><button class="text-btn" data-action="close-demo">Sluit voorbeeld</button></div>' : ''}
+      ${tab !== 'finance' && source().length ? filterBar() : ''}
+      ${tab === 'finance' ? financeView(ledger, financeAccount, Boolean(journalStore)) : ({ overview, journal, analysis, simulation })[tab](items)}
+      ${tab !== 'finance' && items.length ? `<footer>${statusFor(items)}<span>${displayTime(items[0].exitTime).slice(0, 10)} — ${displayTime(items.at(-1).exitTime).slice(0, 10)}</span></footer>` : ''}
     </main>
   </div>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="dialog-top"><h2 id="import-title">Importeer trades</h2><button class="icon-btn" data-action="close-dialog" aria-label="Sluiten">${icon('close')}</button></div>
     <p>Exporteer <strong>Reports → Performance</strong> uit Tradovate. Controleer het resultaat voor je trades toevoegt.</p>
-    <label class="account-field">Accountnaam (optioneel)<input id="import-account" maxlength="80" placeholder="Bijv. Sim of Evaluatie"><small>Gebruik dezelfde naam bij overlappende exports van dit account.</small></label>
+    <label class="account-field">Accountnaam (optioneel)<input id="import-account" maxlength="80" list="known-import-accounts" placeholder="Bijv. Sim of Evaluatie"><small>Gebruik dezelfde naam bij overlappende exports van dit account.</small></label>
     <label id="drop-zone" class="drop-zone">${icon('upload', 25)}<strong>Kies een bestand of sleep het hierheen</strong><small>CSV, JSON, XLSX of XLS · max. 10 MB</small>
       <input id="file-input" type="file" accept=".csv,.json,.xlsx,.xls"></label>
+    <datalist id="known-import-accounts">${[...new Set(ledger.accounts.map((account) => account.name))].map((name) => `<option value="${escape(name)}"></option>`).join('')}</datalist>
     <div id="file-report" role="status" aria-live="polite"></div>
     <div class="dialog-buttons"><button class="button secondary" data-action="close-dialog">Annuleer</button><button class="button primary" data-action="commit-import" disabled>Voeg trades toe</button></div>
   </dialog>
@@ -332,7 +341,8 @@ function render() {
       <label for="note-text">Wat wil je onthouden over deze trade?</label><textarea id="note-text" name="note" rows="5" maxlength="2000"></textarea>
       <p id="note-error" role="status"></p><div class="dialog-buttons"><button type="button" class="button secondary" data-action="close-note">Annuleer</button><button class="button primary">Sla notitie op</button></div>
     </form>
-  </dialog>`;
+  </dialog>
+  <dialog id="finance-dialog" aria-labelledby="finance-title"></dialog>`;
 
   if (loading) announce('Lokale database wordt geopend…');
   if (storageWarning) announce(storageWarning, true);
@@ -445,6 +455,7 @@ async function previewImport(file) {
   const version = ++previewVersion;
   importFile = file;
   stagedImport = null;
+  stagedLedger = null;
   const report = host.querySelector('#file-report');
   const button = host.querySelector('[data-action="commit-import"]');
   button.disabled = true;
@@ -454,12 +465,15 @@ async function previewImport(file) {
     const parsed = await readTrades(file, account);
     if (version !== previewVersion || !report.isConnected) return;
     const merged = mergeTrades(trades, parsed.trades);
+    const finance = parsed.ledger ? mergeFinance(ledger, parsed.ledger) : null;
     stagedImport = parsed.trades;
+    stagedLedger = parsed.ledger;
     const unknown = parsed.trades.filter((trade) => trade.side === 'Onbekend').length;
     report.innerHTML = `<strong>${escape(file.name)}</strong><p>${merged.added} nieuw · ${merged.duplicates} dubbel · ${parsed.rejected} overgeslagen</p>
+      ${finance ? `<p>Accounts en boekingen · ${finance.added} nieuw · ${finance.duplicates} dubbel</p>` : ''}
       ${unknown ? `<p>${unknown} met onbekende richting. Ze tellen mee voor het totaal.</p>` : ''}
       ${parsed.errors.length ? `<ul>${parsed.errors.map((error) => `<li>${escape(error)}</li>`).join('')}</ul>` : ''}`;
-    button.disabled = merged.added === 0;
+    button.disabled = merged.added === 0 && !finance?.added;
   } catch (error) {
     if (version === previewVersion && report.isConnected) report.textContent = error.message;
   }
@@ -486,7 +500,7 @@ function updateFilters(next) {
 }
 
 function downloadBackup() {
-  const url = URL.createObjectURL(new Blob([backupData(trades)], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([backupData(trades, ledger)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = 'trade-journal-backup.json';
@@ -503,6 +517,11 @@ host.addEventListener('change', (event) => {
     updateFilters(Object.fromEntries(new FormData(target.form)));
     host.querySelector('[name="' + name + '"]')?.focus({ preventScroll: true });
   }
+  if (target.id === 'finance-account-filter') {
+    financeAccount = target.value;
+    render();
+    host.querySelector('#finance-account-filter')?.focus({ preventScroll: true });
+  }
   if (target.id === 'file-input' && target.files[0]) previewImport(target.files[0]);
   if (target.id === 'import-account' && importFile) previewImport(importFile);
 });
@@ -515,6 +534,21 @@ host.addEventListener('submit', async (event) => {
     sim = monteCarlo(selected(), simInputs);
     render();
   }
+  if (event.target.id === 'finance-form') {
+    const form = event.target;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      await saveFinanceForm(journalStore, form);
+      ledger = await journalStore.finance();
+      render();
+      announce('Opgeslagen in de lokale database.');
+      host.querySelector(`[data-finance-kind="${form.dataset.kind}"]`)?.focus({ preventScroll: true });
+    } catch (error) {
+      form.querySelector('#finance-error').textContent = error.message || 'Opslaan is mislukt.';
+      button.disabled = false;
+    }
+  }
   if (event.target.id === 'note-form') {
     const form = event.target;
     const note = new FormData(form).get('note').trim();
@@ -522,7 +556,7 @@ host.addEventListener('submit', async (event) => {
     button.disabled = true;
     try {
       if (!await journalStore.note(noteKey, note)) throw new Error('Trade niet gevonden.');
-      trades = await journalStore.list();
+      [trades, ledger] = await Promise.all([journalStore.list(), journalStore.finance()]);
       render();
       announce('Notitie opgeslagen.');
     } catch {
@@ -559,6 +593,15 @@ host.addEventListener('click', async (event) => {
     host.querySelector('[data-calendar-day="' + button.dataset.calendarDay + '"]')?.focus({ preventScroll: true });
     return;
   }
+  if (button.dataset.financeKind) {
+    const { financeKind, financeId } = button.dataset;
+    const records = financeKind === 'account' ? ledger.accounts : ledger.entries;
+    const record = records.find(({ id }) => id === financeId);
+    const financeDialog = host.querySelector('#finance-dialog');
+    financeDialog.innerHTML = financeForm(financeKind, record, ledger.accounts, financeAccount, today);
+    financeDialog.showModal();
+    return;
+  }
   if (button.hasAttribute('data-note')) {
     noteKey = button.dataset.note;
     host.querySelector('#note-text').value = trades.find((trade) => tradeKey(trade) === noteKey)?.note ?? '';
@@ -569,6 +612,7 @@ host.addEventListener('click', async (event) => {
     case 'import':
       importFile = null;
       stagedImport = null;
+      stagedLedger = null;
       previewVersion += 1;
       dialog.querySelector('#file-input').value = '';
       dialog.querySelector('#import-account').value = '';
@@ -577,18 +621,21 @@ host.addEventListener('click', async (event) => {
       dialog.showModal();
       break;
     case 'close-dialog': dialog.close(); break;
+    case 'close-finance': host.querySelector('#finance-dialog').close(); break;
     case 'close-note': host.querySelector('#note-dialog').close(); break;
     case 'commit-import': {
       if (!journalStore || !stagedImport) break;
       button.disabled = true;
       try {
-        const merged = await journalStore.add(stagedImport);
+        const merged = await journalStore.add(stagedImport, stagedLedger);
+        if (stagedLedger) ledger = await journalStore.finance();
         trades = merged.trades;
         demo = false;
         calendarDay = '';
         calendarMonth = '';
         updateFilters(defaultFilters());
-        announce(merged.added + ' trades toegevoegd. ' + merged.duplicates + ' dubbele trades overgeslagen.');
+        const financeMessage = stagedLedger ? ' ' + merged.financeAdded + ' accounts en boekingen toegevoegd. ' + merged.financeDuplicates + ' dubbel.' : '';
+        announce(merged.added + ' trades toegevoegd. ' + merged.duplicates + ' dubbele trades overgeslagen.' + financeMessage);
       } catch {
         dialog.querySelector('#file-report').textContent = 'Opslaan is mislukt. Controleer de toegang tot de lokale database.';
         button.disabled = false;
@@ -634,7 +681,7 @@ host.addEventListener('click', async (event) => {
 window.addEventListener('hashchange', () => { page = 1; render(); });
 async function loadJournal() {
   try {
-    journalStore = await connectJournal();
+    journalStore = await connectJournal(() => announce('Sluit andere tabbladen met dit dashboard om de lokale database bij te werken.', true));
     let legacy = null;
     try {
       if (!localStorage.getItem('trade-journal-idb-migrated')) legacy = localStorage.getItem(storageKey);
@@ -649,7 +696,7 @@ async function loadJournal() {
         storageWarning = 'Bestaande gegevens konden niet naar de database worden overgezet.';
       }
     }
-    trades = await journalStore.list();
+    [trades, ledger] = await Promise.all([journalStore.list(), journalStore.finance()]);
   } catch {
     journalStore = null;
     storageWarning = 'Lokale database niet beschikbaar. Open het dashboard via localhost in een gewone browser.';

@@ -51,10 +51,21 @@ Rapporten van het type **Performance** bevatten gematchte koop- en verkooptransa
 | --- | --- |
 | Overzicht | Totale P&L, winrate, verwachting per trade, cumulatieve P&L en recente trades |
 | Dagjournaal | Handelskalender met winst en verlies per dag. Klik op een dag voor bijbehorende trades, prijzen, aantallen en notities. Hier kun je ook een JSON-back-up maken. |
+| Accounts | Gekochte accounts, kosten, payouts en netto cashresultaat per valuta |
 | Statistieken | Gemiddelde winst en verlies, long- en short-winrate, resultaten per weekdag en maximale reeks verliezen op het overzicht |
 | Monte Carlo | 1.000 steekproeven uit de selectie, met instelbaar startsaldo (standaard $500.000) en aantal trades |
 
-Filters gelden voor alle tabbladen. Voor een rondleiding zonder export klik je op **Toon fictief voorbeeld**. Die data worden apart van je journaal gehouden.
+Tradefilters gelden voor de tradeweergaven. Accounts heeft een eigen accountfilter. Voor een rondleiding zonder export klik je op **Toon fictief voorbeeld**. Die data worden apart van je journaal gehouden.
+
+## Accounts, kosten en payouts
+
+1. Open **Accounts** en kies **Account toevoegen**. Vul de naam, propfirm, aankoopdatum, fase en status in. Vul eventueel de aankoopprijs in. Die wordt meteen één keer als kostenpost aan dat account gekoppeld.
+2. Boek overige uitgaven met **Kosten toevoegen**. Je kunt algemene kosten boeken of ze koppelen aan één account. Wijzig een bestaande boeking met **Bewerk**.
+3. Maak een payout aan voor het bijbehorende account. Gebruik **Aangevraagd**, **Ontvangen** of **Afgewezen**. Werk dezelfde payout bij wanneer de status verandert.
+4. Gebruik **JSON-back-up** in Accounts of Dagjournaal om trades, notities, accounts en boekingen samen te bewaren. Importeer de JSON via **Importeer trades** om te herstellen. Bestaande account- en boeking-ID’s worden bij herimport overgeslagen.
+
+Het cashresultaat is de som van ontvangen payouts min geboekte kosten. Aangevraagde payouts staan apart, en afgewezen payouts tellen niet mee. De bedragen worden per valuta getoond. De P&L uit je trades blijft apart beschikbaar in Overzicht en Dagjournaal.
+
 
 ## Bestandsformaten en tellingen
 
@@ -82,7 +93,7 @@ Filters gelden voor alle tabbladen. Voor een rondleiding zonder export klik je o
 - **Bedragen.** De app rekent in USD. `netPnl` heeft voorrang. Anders wordt opgegeven commissie afgetrokken van `pnl`. Zonder apart kostenveld wordt `pnl` overgenomen zoals aangeleverd. Winrate deelt winsttrades door alle gesloten trades, inclusief vlakke trades.
 - **Duplicaten.** Met beide fill-ID’s vergelijkt de app account, symbool, fill-ID’s en aantal. Anders vergelijkt de app account, symbool, richting, tijden, aantal, prijzen en P&L. Identieke regels zonder fill-ID’s gelden als dezelfde trade.
 - **Monte Carlo.** Het model trekt onafhankelijk met teruglegging uit de geselecteerde trade-uitkomsten met dezelfde positiematen. Het rapporteert saldi en drawdown na gesloten trades. [Uitleg van de bootstrapmethode](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)).
-- **Privacy.** Geen backend, telemetrie of brokerverbinding. Bestandsinhoud, accounts en notities worden verwerkt in de browser. IndexedDB bewaart trades en notities op schijf per browserprofiel en websiteadres. Bij de overstap worden gegevens van de eerdere preview op hetzelfde adres eenmalig uit lokale browseropslag overgezet. Een JSON-back-up bevat die data en is bedoeld voor persoonlijk herstel.
+- **Privacy.** Geen backend, telemetrie of brokerverbinding. Bestandsinhoud, accounts en notities worden verwerkt in de browser. IndexedDB bewaart trades, notities, accounts, kosten en payouts op schijf per browserprofiel en websiteadres. Bij de overstap worden gegevens van de eerdere preview op hetzelfde adres eenmalig uit lokale browseropslag overgezet. Een JSON-back-up bevat die data en is bedoeld voor persoonlijk herstel.
 
 ## Ontwikkelen en testen
 

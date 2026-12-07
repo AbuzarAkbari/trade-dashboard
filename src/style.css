@@ -199,3 +199,22 @@ dialog p, dialog small { color: var(--muted); }
 }
 @media (max-width: 380px) { .nav-link { font-size: 11px; } .nav-icon { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.finance-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+.finance-filter select { max-width: min(330px, 70vw); }
+.finance-amount { display: block; }
+small .finance-amount { display: inline-block; margin-right: 7px; }
+.finance-empty { color: var(--muted); font-size: 13px; padding: 9px 0; }
+.finance-memo { min-width: 100px; max-width: 260px; overflow-wrap: anywhere; white-space: normal; }
+.finance-table .text-btn { padding: 6px; }
+.finance-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.finance-fields label { display: grid; gap: 4px; align-content: start; font-size: 13px; }
+.finance-fields small { display: inline; }
+.finance-fields input, .finance-fields select, .finance-fields textarea { width: 100%; }
+.finance-note { grid-column: 1 / -1; }
+.finance-close { font-size: 24px; line-height: 1; }
+#finance-error:not(:empty) { color: var(--red); margin-top: 12px; }
+@media (max-width: 460px) {
+  .finance-fields { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .heading .top { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+}

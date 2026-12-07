@@ -1,4 +1,5 @@
 import { read, SSF, utils } from 'xlsx';
+import { readFinance } from './finance.js';
 
 const headers = {
   symbol: ['symbol', 'contract', 'instrument'],
@@ -147,6 +148,7 @@ export async function readTrades(file, account = '') {
   const extension = file.name.split('.').at(-1)?.toLowerCase();
   let rows;
   let backup = false;
+  let ledger = null;
   let date1904 = false;
   if (extension === 'json') {
     let source;
@@ -156,11 +158,13 @@ export async function readTrades(file, account = '') {
       throw new Error('Dit bestand bevat geen geldige JSON.');
     }
     const items = Array.isArray(source) ? source : source?.trades ?? source?.data;
-    if (!Array.isArray(items) || !items.some((item) => item && typeof item === 'object'
-      && looksLikeTrades(new Map(Object.entries(item).map(([field, value]) => [key(field), value]))))) {
+    const financeBackup = source?.format === 'trade-journal-v2';
+    if (financeBackup) ledger = readFinance(source.ledger);
+    backup = financeBackup || source?.format === 'trade-journal-v1';
+    if (!Array.isArray(items) || (!backup && !items.some((item) => item && typeof item === 'object'
+      && looksLikeTrades(new Map(Object.entries(item).map(([field, value]) => [key(field), value])))))) {
       throw new Error(FORMAT_ERROR);
     }
-    backup = source?.format === 'trade-journal-v1';
     rows = items.map((item, index) => ({
       map: new Map(Object.entries(item ?? {}).map(([field, value]) => [key(field), value])),
       label: 'Item ' + (index + 1),
@@ -182,7 +186,7 @@ export async function readTrades(file, account = '') {
   } else {
     throw new Error('Kies een CSV-, JSON-, XLSX- of XLS-bestand.');
   }
-  if (!rows.length) throw new Error(FORMAT_ERROR);
+  if (!rows.length && !ledger) throw new Error(FORMAT_ERROR);
   if (!backup && rows.length > 20000) throw new Error('Dit bestand bevat meer dan 20.000 rijen. Exporteer een kortere periode.');
 
   const trades = [];
@@ -196,7 +200,7 @@ export async function readTrades(file, account = '') {
       if (errors.length < 5) errors.push(label + ' · ' + error.message);
     }
   }
-  return { trades, rejected, errors };
+  return { trades, rejected, errors, ledger };
 }
 
 export function tradeKey(trade) {
@@ -220,6 +224,7 @@ export function mergeTrades(existing, incoming) {
   return { trades, added, duplicates: incoming.length - added };
 }
 
-export function backupData(trades) {
-  return JSON.stringify({ format: 'trade-journal-v1', trades }, null, 2);
+export function backupData(trades, ledger = null) {
+  const format = ledger ? 'trade-journal-v2' : 'trade-journal-v1';
+  return JSON.stringify({ format, trades, ...(ledger ? { ledger } : {}) }, null, 2);
 }
