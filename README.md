@@ -2,11 +2,40 @@
 
 Een zelfstandig, Nederlandstalig handelsjournaal voor gesloten trades uit Tradovate. Importeer je eigen bestand en bekijk je resultaten, statistieken en notities. De zijbalk, themakeuze en handelskalender volgen Account Desk. Iedere gebruiker bewaart een eigen journaal in de lokale IndexedDB-database van zijn browser.
 
-## Openen
+## Starten met Docker
 
-1. Download bij een geslaagde GitHub Actions-run het artifact **trade-journal**. Voor een privé-repo heb je toegang nodig om het artifact zelf te downloaden.
-2. Pak het ZIP-bestand uit. Het bevat één HTML-bestand dat je direct kunt delen. Open het in een gewone browser. Als de browser geen database toelaat voor een los bestand, serveer het bestand via localhost of een statische website.
-3. Gebruik steeds hetzelfde browserprofiel en hetzelfde adres, inclusief de poort. De database blijft bestaan na herladen en afsluiten. Maak een **JSON-back-up** via het Dagjournaal om het journaal naar een andere browser of pc mee te nemen.
+Open Docker Desktop, of start Docker Engine met de Compose-plugin. Voer in de repo uit:
+
+```sh
+docker compose up --build -d
+```
+
+Open [Account Desk op 127.0.0.1:4297](http://127.0.0.1:4297/). Controleer de container met `docker compose ps`. Stop hem met `docker compose down`. Bij een update haal je de nieuwe code op en voer je `docker compose up --build -d` opnieuw uit. [Docker Desktop installeren](https://docs.docker.com/desktop/) · [Docker Compose installeren](https://docs.docker.com/compose/install/)
+
+Docker serveert de dashboardbestanden via Nginx en bindt standaard alleen aan dit apparaat. De trades blijven in IndexedDB op de pc van iedere gebruiker. Voor de trades is geen Docker-volume nodig.
+
+## Starten zonder Docker
+
+Met Node.js 22 en npm, vanuit de repo:
+
+```sh
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4297 --strictPort
+```
+
+Open hetzelfde [lokale adres](http://127.0.0.1:4297/). Laat het terminalvenster open zolang je het dashboard gebruikt. Stop de preview met **Ctrl+C**. [Node.js downloaden](https://nodejs.org/en/download)
+
+Laat Docker Compose en de Node-preview om de beurt draaien als je hetzelfde adres wilt gebruiken. Als je toch een tweede instantie wilt, gebruik bijvoorbeeld `TRADE_DASHBOARD_PORT=4298` in je shell of zet die variabele in een lokaal `.env`-bestand voor Compose. Een andere hostnaam of poort opent een afzonderlijk journaal.
+
+### Delen als HTML-bestand
+
+Download bij een geslaagde GitHub Actions-run het artifact **trade-journal**, of gebruik `dist/index.html` uit je eigen build. Pak het artifact uit en deel **index.html**. Voor een privé-repo heb je toegang nodig om het artifact zelf te downloaden.
+
+Open het bestand in een gewone browser. Als de browser geen database toelaat voor een los HTML-bestand, serveer het via localhost met een van de twee methoden hierboven, of via een statische host.
+
+Gebruik steeds hetzelfde browserprofiel en hetzelfde adres. Je journaal blijft bestaan na herladen en afsluiten. Voor een overstap naar een andere browser, poort of pc gebruik je **JSON-back-up** in het Dagjournaal.
+
 
 ## Importeren
 
@@ -55,19 +84,12 @@ Filters gelden voor alle tabbladen. Voor een rondleiding zonder export klik je o
 - **Monte Carlo.** Het model trekt onafhankelijk met teruglegging uit de geselecteerde trade-uitkomsten met dezelfde positiematen. Het rapporteert saldi en drawdown na gesloten trades. [Uitleg van de bootstrapmethode](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)).
 - **Privacy.** Geen backend, telemetrie of brokerverbinding. Bestandsinhoud, accounts en notities worden verwerkt in de browser. IndexedDB bewaart trades en notities op schijf per browserprofiel en websiteadres. Bij de overstap worden gegevens van de eerdere preview op hetzelfde adres eenmalig uit lokale browseropslag overgezet. Een JSON-back-up bevat die data en is bedoeld voor persoonlijk herstel.
 
-## Lokaal ontwikkelen
-
-Met Node.js 20 of hoger:
+## Ontwikkelen en testen
 
 ```sh
 npm ci
 npm test
-npm run build
-npm run preview -- --host 127.0.0.1 --port 4297 --strictPort
+npm run dev -- --host 127.0.0.1 --port 4297
 ```
 
-Open daarna [de lokale preview](http://127.0.0.1:4297/). Gebruik bij het ontwikkelen eventueel npm run dev met dezelfde host en poort.
-
-De build produceert één zelfstandig HTML-bestand in `dist/index.html`. Een statische host kan hetzelfde bestand direct serveren. De browserbundel gebruikt [SheetJS](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/) voor CSV en Excel.
-
-Het lettertype Archivo is lokaal gebundeld onder de [SIL Open Font License](src/assets/OFL.txt).
+De build produceert één zelfstandig HTML-bestand in `dist/index.html`. De browserbundel gebruikt [SheetJS](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/) voor CSV en Excel. Archivo is lokaal gebundeld onder de [SIL Open Font License](src/assets/OFL.txt).
