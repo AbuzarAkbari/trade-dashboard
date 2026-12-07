@@ -1,6 +1,6 @@
-# Account Desk · Tradovate
+# Account Desk · Tradejournaal
 
-Een zelfstandig, Nederlandstalig handelsjournaal voor gesloten trades uit Tradovate. Importeer je eigen bestand en bekijk je resultaten, statistieken en notities. De zijbalk, themakeuze en handelskalender volgen Account Desk. Iedere gebruiker bewaart een eigen journaal in de lokale IndexedDB-database van zijn browser.
+Een zelfstandig, Nederlandstalig handelsjournaal voor gesloten trades uit Tradovate en TopstepX. Importeer je eigen bestand en bekijk je resultaten, statistieken en notities. De zijbalk, themakeuze en handelskalender volgen Account Desk. Iedere gebruiker bewaart een eigen journaal in de lokale IndexedDB-database van zijn browser.
 
 ## Starten met Docker
 
@@ -39,11 +39,11 @@ Gebruik steeds hetzelfde browserprofiel en hetzelfde adres. Je journaal blijft b
 
 ## Importeren
 
-1. Ga in Tradovate naar **Reports → Performance**. Kies je account en periode en download het rapport als CSV.
-2. Klik op **Importeer trades**. Geef het account eventueel een eigen naam, bijvoorbeeld *Sim* of *Evaluatie*. Gebruik bij overlappende rapporten van dat account steeds dezelfde naam. Een accountnaam uit het bestand heeft voorrang.
+1. Kies in **Tradovate** voor **Reports → Performance**. Kies in **TopstepX** je account en open **Trades → Export**. Exporteer de gewenste periode als CSV. [TopstepX Exporting Trades](https://help.topstep.com/en/articles/14434175-topstepx)
+2. Klik op **Importeer trades**. Gebruik voor elk account een eigen naam, bijvoorbeeld *Topstep Combine* of *Express Funded*. Gebruik bij herimport van hetzelfde account diezelfde naam. Een accountnaam uit het bestand heeft voorrang.
 3. Selecteer een CSV, XLSX, XLS of JSON. Controleer het aantal nieuwe, dubbele en overgeslagen regels. Klik op **Voeg trades toe**.
 
-Rapporten van het type **Performance** bevatten gematchte koop- en verkooptransacties. Iedere geldige rapportregel telt als één gesloten trade of gesloten deeltrade. Gebruik de Performance-export als bron voor Excel en JSON. Een export met alleen Orders of Fills heeft een andere structuur. [Tradovate-platformdocumentatie](https://www.tradovate.com/platform/tradovate-release-notes/) · [Voorbeeldkolommen van een Performance-CSV](https://inquant.app/guides/tradovate-performance-csv)
+Iedere geldige rapportregel telt als één gesloten trade of gesloten deeltrade. Gebruik de **Tradovate Performance**-export of **TopstepX Trades**-export ook als bron voor Excel en JSON. [Tradovate-platformdocumentatie](https://www.tradovate.com/platform/tradovate-release-notes/) · [Voorbeeldkolommen van een Performance-CSV](https://inquant.app/guides/tradovate-performance-csv)
 
 ## Wat je ziet
 
@@ -70,6 +70,7 @@ Het cashresultaat is de som van ontvangen payouts min geboekte kosten. Aangevraa
 ## Bestandsformaten en tellingen
 
 - **Tradovate Performance.** Het dashboard leest onder meer `symbol`, `qty`, `buyPrice`, `sellPrice`, `pnl`, `boughtTimestamp` en `soldTimestamp`. Koop vóór verkoop geeft long. Verkoop vóór koop geeft short. Bij gelijke tijden zonder expliciete richting telt de P&L mee, met *Onbekend* als richting.
+- **TopstepX Trades.** Het dashboard herkent `ContractName`, `EnteredAt` en `ExitedAt`. Het leest ook `Type`, `Size`, `EntryPrice`, `ExitPrice`, `PnL`, `Fees` en `Commissions`. Als `TradeDay` is ingevuld, gebruikt het dashboard die handelsdag in de kalender, filters en weekdagstatistieken. [TopstepX-voorbeeldkolommen](https://traderonin.com/help/how-to-upload-topstepx-trades) · [Kostenkolommen](https://setupbook.io/blog/import-topstepx-trades-trading-journal)
 - **Excel.** Gebruik dezelfde kolomnamen op een of meer werkbladen. Geldige Excel-datumcellen worden herkend.
 - **JSON.** Gebruik een lijst of een object met een lijst onder `trades` of `data`. Dezelfde velden als CSV werken. Voor al genormaliseerde gesloten trades gebruik je bijvoorbeeld:
 
@@ -89,9 +90,9 @@ Het cashresultaat is de som van ontvangen payouts min geboekte kosten. Aangevraa
   ]
   ```
 
-- **Tijden.** Datums met slashes worden gelezen als maand/dag/jaar, volgens het Tradovate-voorbeeld. Tijden zonder zone behouden de kloktijd uit het bestand. Tijden met offset worden naar UTC omgerekend. Gebruik één tijdzone in overlappende exports. Dag- en weekdagstatistieken volgen de weergegeven sluitdatum.
-- **Bedragen.** De app rekent in USD. `netPnl` heeft voorrang. Anders wordt opgegeven commissie afgetrokken van `pnl`. Zonder apart kostenveld wordt `pnl` overgenomen zoals aangeleverd. Winrate deelt winsttrades door alle gesloten trades, inclusief vlakke trades.
-- **Duplicaten.** Met beide fill-ID’s vergelijkt de app account, symbool, fill-ID’s en aantal. Anders vergelijkt de app account, symbool, richting, tijden, aantal, prijzen en P&L. Identieke regels zonder fill-ID’s gelden als dezelfde trade.
+- **Tijden.** Datums met slashes worden gelezen als maand/dag/jaar. Tijdstippen met offset worden naar UTC omgerekend. Tijden zonder zone behouden de kloktijd uit het bestand. Zonder `TradeDay` volgen de dagstatistieken de sluitdatum.
+- **Bedragen.** De app rekent in USD. `netPnl` heeft voorrang. Bij een TopstepX-rapport met `PnL` trekt het dashboard de aanwezige `Fees` en `Commissions` op als kosten en verrekent het totaal één keer. Zonder apart kostenveld wordt `pnl` overgenomen zoals aangeleverd. Winrate is het aandeel winsttrades onder alle gesloten trades, inclusief vlakke trades.
+- **Duplicaten.** TopstepX koppelt de `Id` uit het bestand aan de accountnaam. Tradovate gebruikt account, symbool, fill-ID’s en aantal als beide fill-ID’s bekend zijn. In overige gevallen gebruikt het dashboard account, symbool, richting, tijden, aantal, prijzen en P&L.
 - **Monte Carlo.** Het model trekt onafhankelijk met teruglegging uit de geselecteerde trade-uitkomsten met dezelfde positiematen. Het rapporteert saldi en drawdown na gesloten trades. [Uitleg van de bootstrapmethode](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)).
 - **Privacy.** Geen backend, telemetrie of brokerverbinding. Bestandsinhoud, accounts en notities worden verwerkt in de browser. IndexedDB bewaart trades, notities, accounts, kosten en payouts op schijf per browserprofiel en websiteadres. Bij de overstap worden gegevens van de eerdere preview op hetzelfde adres eenmalig uit lokale browseropslag overgezet. Een JSON-back-up bevat die data en is bedoeld voor persoonlijk herstel.
 

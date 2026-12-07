@@ -1,3 +1,5 @@
+import { tradeDay } from './calendar.js';
+
 export const weekdays = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
 
 export function summary(trades) {
@@ -38,7 +40,7 @@ export function summary(trades) {
 export function equityByDay(trades) {
   const daily = new Map();
   for (const trade of trades) {
-    const day = trade.exitTime.slice(0, 10);
+    const day = tradeDay(trade);
     daily.set(day, (daily.get(day) ?? 0) + Math.round(trade.pnl * 100));
   }
   let balance = 0;
@@ -51,7 +53,7 @@ export function equityByDay(trades) {
 export function weekdayStats(trades) {
   const groups = weekdays.map(() => []);
   for (const trade of trades) {
-    const day = (new Date(trade.exitTime.slice(0, 10)).getUTCDay() + 6) % 7;
+    const day = (new Date(tradeDay(trade)).getUTCDay() + 6) % 7;
     groups[day].push(trade);
   }
   return groups.map((group, i) => ({

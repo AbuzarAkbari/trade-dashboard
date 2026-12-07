@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer, File } from 'node:buffer';
 import { utils, write } from 'xlsx';
+import { monthGrid } from '../src/calendar.js';
 import { backupData, mergeTrades, readTrades, tradeKey } from '../src/import.js';
 import { equityByDay, monteCarlo, summary, weekdayStats } from '../src/stats.js';
 
@@ -10,6 +11,10 @@ const long = 'MNQZ6,-2,0,0.25,1,2,2,20100.25,20110.75,$42.00,10/29/2026 09:35:01
 const short = 'MNQZ6,-2,0,0.25,3,4,1,20120.00,20105.00,$(30.00),10/29/2026 09:52:30,10/29/2026 09:50:01,2min';
 const csv = (...rows) => new File(['\uFEFF' + [header, ...rows].join('\r\n')], 'performance.csv');
 const json = (value) => new File([JSON.stringify(value)], 'trades.json');
+const topstepHeader = 'Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,Commissions';
+const topstepLong = '9007199254740993,MNQZ6,12/06/2026 23:55:00 +00:00,12/06/2026 23:59:37.1234567 +00:00,20100.25,20110.75,1.20,42,2,Long,12/07/2026 00:00:00 +02:00,0.40';
+const topstepShort = '9007199254740994,MESZ6,12/07/2026 01:35:10 +0200,12/07/2026 01:45:10 +02:00,6755,6753.25,0.35,8.75,1,Short,12/07/2026 00:00:00 +02:00,';
+const topstepCsv = (...rows) => new File(['\uFEFF' + [topstepHeader, ...rows].join('\r\n')], 'trades_export.csv');
 
 test('importeert Tradovate Performance als CSV en gebruikt de sluitfill', async () => {
   const { trades, rejected } = await readTrades(csv(long, short), 'Sim');
@@ -21,6 +26,52 @@ test('importeert Tradovate Performance als CSV en gebruikt de sluitfill', async 
   assert.equal(trades[1].exitTime, '2026-10-29T09:52:30.000Z');
   assert.equal(trades[0].account, 'Sim');
   assert.equal(trades[0].net, false);
+});
+
+test('importeert TopstepX Trades met offset, handelsdag en beide kostenkolommen', async () => {
+  const { trades, rejected } = await readTrades(topstepCsv(topstepLong, topstepShort), 'Topstep Combine');
+  assert.equal(rejected, 0);
+  assert.deepEqual(trades.map((t) => [t.symbol, t.side, t.quantity, t.entryPrice, t.exitPrice, t.pnl, t.net]), [
+    ['MNQZ6', 'Long', 2, 20100.25, 20110.75, 40.4, true],
+    ['MESZ6', 'Short', 1, 6755, 6753.25, 8.4, true],
+  ]);
+  assert.equal(trades[0].topstepTradeId, '9007199254740993');
+  assert.equal(trades[0].entryTime, '2026-12-06T23:55:00.000Z');
+  assert.equal(trades[0].exitTime, '2026-12-06T23:59:37.123Z');
+  assert.equal(trades[1].entryTime, '2026-12-06T23:35:10.000Z');
+  assert.equal(trades[1].exitTime, '2026-12-06T23:45:10.000Z');
+  assert.deepEqual(trades.map((t) => t.tradeDay), ['2026-12-07', '2026-12-07']);
+  assert.deepEqual(monthGrid('2026-12', trades).days.slice(5, 7).map(({ count, pnl }) => [count, pnl]), [[0, 0], [2, 48.8]]);
+  assert.equal(weekdayStats(trades)[0].all.total, 2);
+  assert.deepEqual(equityByDay(trades), [{ day: '2026-12-07', value: 48.8 }]);
+});
+
+test('gebruikt TopstepX-ID per account bij herimport en behoudt die in een back-up', async () => {
+  const { trades } = await readTrades(topstepCsv(topstepLong), 'Combine');
+  trades[0].note = 'Mijn notitie';
+  const restored = await readTrades(new File([backupData(trades)], 'backup.json'));
+  assert.deepEqual(restored.trades, trades);
+
+  const reexport = topstepLong.replace(',42,', ',41,');
+  const identicalTradeWithDifferentId = topstepLong.replace('9007199254740993', '9007199254740995');
+  const overlap = await readTrades(topstepCsv(reexport, identicalTradeWithDifferentId), 'Combine');
+  const otherAccount = await readTrades(topstepCsv(topstepLong), 'Express Funded');
+  const merged = mergeTrades(trades, [...restored.trades, ...overlap.trades, ...otherAccount.trades]);
+  assert.equal(merged.duplicates, 2);
+  assert.equal(merged.added, 2);
+  assert.equal(merged.trades[0].note, 'Mijn notitie');
+  assert.equal(merged.trades[0].pnl, 40.4);
+});
+
+test('gebruikt expliciete netto P&L en slaat ongeldige TopstepX-regels over', async () => {
+  const file = new File([[topstepHeader + ',NetPnl', topstepLong + ',39',
+    topstepShort.replace('Short', 'Market') + ',',
+    topstepShort.replace('12/07/2026 01:45:10 +02:00', '12/39/2026 01:45:10 +02:00') + ',',
+    topstepShort.replace('0.35,', 'onbekend,') + ','].join('\n')], 'trades_export.csv');
+  const { trades, rejected, errors } = await readTrades(file);
+  assert.deepEqual(trades.map((t) => [t.pnl, t.net]), [[39, true]]);
+  assert.equal(rejected, 3);
+  assert.match(errors[0], /Rij 3 · TopstepX/);
 });
 
 test('importeert puntkomma-CSV en vertaalt decimale komma in P&L', async () => {

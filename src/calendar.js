@@ -1,3 +1,5 @@
+export const tradeDay = (trade) => trade.tradeDay || trade.exitTime.slice(0, 10);
+
 export function shiftMonth(month, offset) {
   const [year, value] = month.split('-').map(Number);
   return new Date(Date.UTC(year, value - 1 + offset, 1)).toISOString().slice(0, 7);
@@ -6,7 +8,7 @@ export function shiftMonth(month, offset) {
 export function monthGrid(month, trades) {
   const counts = new Map();
   for (const trade of trades) {
-    const day = trade.exitTime.slice(0, 10);
+    const day = tradeDay(trade);
     if (!day.startsWith(month + '-')) continue;
     const value = counts.get(day) ?? { cents: 0, count: 0 };
     value.cents += Math.round(trade.pnl * 100);

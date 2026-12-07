@@ -32,7 +32,7 @@ jobs:
       - name: Controleer het dashboard
         run: |
           curl --fail --silent --show-error http://127.0.0.1:4297/ --output dashboard.html
-          grep -F '<title>Account Desk · Tradovate</title>' dashboard.html
+          grep -F '<title>Account Desk · Tradejournaal</title>' dashboard.html
       - name: Ruim de testcontainer op
         if: always()
         run: docker compose down

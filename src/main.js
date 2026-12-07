@@ -1,6 +1,6 @@
 import './desk-theme.css';
 import './style.css';
-import { monthGrid, shiftMonth } from './calendar.js';
+import { monthGrid, shiftMonth, tradeDay } from './calendar.js';
 import { connectJournal } from './store.js';
 import { emptyFinance, mergeFinance } from './finance.js';
 import { escape, financeForm, financeView, saveFinanceForm } from './finance-ui.js';
@@ -77,8 +77,8 @@ const currentTab = () => tabs.some(([id]) => id === location.hash.slice(1)) ? lo
 const source = () => demo ? demoTrades : trades;
 const ordered = (items) => [...items].sort((a, b) => a.exitTime.localeCompare(b.exitTime));
 const selected = () => ordered(source().filter((t) =>
-  (!filters.from || t.exitTime.slice(0, 10) >= filters.from)
-  && (!filters.to || t.exitTime.slice(0, 10) <= filters.to)
+  (!filters.from || tradeDay(t) >= filters.from)
+  && (!filters.to || tradeDay(t) <= filters.to)
   && (!filters.account || t.account === (filters.account === 'default' ? '' : filters.account.slice(2)))
   && (!filters.symbol || t.symbol === filters.symbol)
   && (!filters.side || t.side === filters.side)));
@@ -158,7 +158,7 @@ function empty() {
   return `<section class="panel empty">
     <div class="empty-icon">${icon('upload', 25)}</div>
     <h2>Importeer je eerste trades</h2>
-    <p>Exporteer je gesloten trades via <strong>Reports → Performance</strong> in Tradovate en kies het bestand hier.</p>
+    <p>Exporteer gesloten trades uit Tradovate of TopstepX en kies het bestand hier.</p>
     <div class="empty-actions"><button class="button primary" data-action="import" ${!journalStore ? 'disabled' : ''}>${icon('upload', 17)} Importeer bestand</button>
     <button class="button secondary" data-action="demo">Toon fictief voorbeeld ${icon('arrow', 16)}</button></div>
     <small>CSV, JSON, XLSX of XLS</small>
@@ -167,7 +167,7 @@ function empty() {
 
 function overview(items) {
   const s = summary(items);
-  const recent = summary(items.filter((trade) => trade.exitTime.startsWith(today)));
+  const recent = summary(items.filter((trade) => tradeDay(trade) === today));
   return `<section class="panel session-overview" aria-label="Vandaag en geselecteerde trades">
     <div class="today-summary">
       <div class="today-heading"><h2>Vandaag</h2><time datetime="${today}">${date(today)}</time></div>
@@ -182,8 +182,8 @@ function overview(items) {
     </div>
   </section>
   ${items.length ? `<div class="overview-workspace">
-    <section class="panel chart-panel"><div class="panel-head"><div><h2>P&L-verloop</h2><p>Gerealiseerd per sluitdatum</p></div><span class="legend"><i></i> Totaal in USD</span></div>
-      <div class="plot"><canvas id="chart" role="img" aria-label="Cumulatieve P&L per sluitdatum van ${date(items[0].exitTime)} tot ${date(items.at(-1).exitTime)}. Eindresultaat ${cash(s.pnl, true)}."></canvas></div></section>
+    <section class="panel chart-panel"><div class="panel-head"><div><h2>P&L-verloop</h2><p>Gerealiseerd per handelsdag</p></div><span class="legend"><i></i> Totaal in USD</span></div>
+      <div class="plot"><canvas id="chart" role="img" aria-label="Cumulatieve P&L per handelsdag. Eindresultaat ${cash(s.pnl, true)}."></canvas></div></section>
     <section class="panel"><div class="panel-head"><div><h2>Recente trades</h2><p>Laatst gesloten posities</p></div>
     <a class="text-btn" href="#journal">Dagjournaal ${icon('arrow', 16)}</a></div>
     ${tradeTable(items.slice(-5).reverse())}</section>
@@ -195,8 +195,13 @@ function overview(items) {
   </div>` : empty()}`;
 }
 
+const latestMonth = (items) => items.reduce((latest, trade) => {
+  const day = tradeDay(trade);
+  return day > latest ? day : latest;
+}, '').slice(0, 7) || today.slice(0, 7);
+
 function calendar(items) {
-  const activeMonth = calendarMonth || (items.at(-1)?.exitTime ?? today).slice(0, 7);
+  const activeMonth = calendarMonth || latestMonth(items);
   const { offsets, days } = monthGrid(activeMonth, items);
   const peak = Math.max(1, ...days.map(({ pnl }) => Math.abs(pnl)));
 
@@ -221,7 +226,7 @@ function calendar(items) {
 }
 
 function journal(items) {
-  const matching = calendarDay ? items.filter((trade) => trade.exitTime.startsWith(calendarDay)) : items;
+  const matching = calendarDay ? items.filter((trade) => tradeDay(trade) === calendarDay) : items;
   const s = summary(matching);
   const length = Math.max(1, Math.ceil(matching.length / 30));
   page = Math.min(page, length);
@@ -312,7 +317,7 @@ function render() {
   }[tab];
   host.innerHTML = `<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="shell">
     <aside class="desk-sidebar">
-      <a class="brand" href="#overview" aria-label="Account Desk · Overzicht">${deskLogo}<div><strong>Account Desk</strong><span class="sub">Tradovate · Tradejournaal</span></div></a>
+      <a class="brand" href="#overview" aria-label="Account Desk · Overzicht">${deskLogo}<div><strong>Account Desk</strong><span class="sub">Tradovate · TopstepX</span></div></a>
       <nav class="nav" aria-label="Dashboard"><span class="nav-group" aria-hidden="true">Trading</span>${tabs.map(([id, label, name]) => `<a href="#${id}" class="nav-link ${id === tab ? 'active' : ''}" aria-label="${label}" ${id === tab ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(name, 18)}</span><span class="nav-label">${label}</span></a>`).join('')}</nav>
       ${themePicker()}
       <div class="sidebar-note">${icon('shield', 18)} <div><strong>Lokaal journaal</strong><small>Gegevens in deze browser</small></div></div>
@@ -328,7 +333,7 @@ function render() {
   </div>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="dialog-top"><h2 id="import-title">Importeer trades</h2><button class="icon-btn" data-action="close-dialog" aria-label="Sluiten">${icon('close')}</button></div>
-    <p>Exporteer <strong>Reports → Performance</strong> uit Tradovate. Controleer het resultaat voor je trades toevoegt.</p>
+    <p>Gebruik <strong>Reports → Performance</strong> in Tradovate of <strong>Trades → Export</strong> in TopstepX. Controleer het resultaat voor je trades toevoegt.</p>
     <label class="account-field">Accountnaam (optioneel)<input id="import-account" maxlength="80" list="known-import-accounts" placeholder="Bijv. Sim of Evaluatie"><small>Gebruik dezelfde naam bij overlappende exports van dit account.</small></label>
     <label id="drop-zone" class="drop-zone">${icon('upload', 25)}<strong>Kies een bestand of sleep het hierheen</strong><small>CSV, JSON, XLSX of XLS · max. 10 MB</small>
       <input id="file-input" type="file" accept=".csv,.json,.xlsx,.xls"></label>
@@ -578,7 +583,7 @@ host.addEventListener('click', async (event) => {
     return;
   }
   if (button.dataset.monthShift) {
-    calendarMonth = shiftMonth(calendarMonth || (selected().at(-1)?.exitTime ?? today).slice(0, 7), Number(button.dataset.monthShift));
+    calendarMonth = shiftMonth(calendarMonth || latestMonth(selected()), Number(button.dataset.monthShift));
     calendarDay = '';
     page = 1;
     render();
