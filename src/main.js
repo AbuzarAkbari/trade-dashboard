@@ -6,6 +6,17 @@ import { emptyFinance, mergeFinance } from './finance.js';
 import { escape, financeForm, financeView, saveFinanceForm } from './finance-ui.js';
 import { backupData, mergeTrades, readTrades, tradeKey } from './import.js';
 import { equityByDay, monteCarlo, summary, weekdayStats } from './stats.js';
+import {
+  colorPresets,
+  compressPhotoFile,
+  contrastInk,
+  defaultIntro,
+  introGreeting,
+  loadIntro,
+  normalizeHexColor,
+  normalizeIntro,
+  saveIntro,
+} from './intro.js';
 
 const storageKey = 'trade-journal-v1';
 const host = document.querySelector('#app');
@@ -27,6 +38,7 @@ const icons = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   note: '<path d="m14 5 5 5M5 19l4-1L20 7l-4-4L5 14v5Z"/>',
   filter: '<path d="M4 6h16M7 12h10m-7 6h4"/>',
+  sparkle: '<path d="M12 3l1.8 4.9L18.7 9.7l-4.9 1.8L12 16.4l-1.8-4.9-4.9-1.8 4.9-1.8L12 3Z"/><path d="M5 17v4M3 19h4M19 3v4M17 5h4"/>',
 };
 const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 
@@ -49,6 +61,12 @@ const themes = [
   ['rood', 'Rood', '#0B0607', '#F0364F', '#FFFFFF'],
 ];
 let theme = 'kobalt';
+let intro = loadIntro();
+let introDraft = null;
+let introPreviewing = false;
+let introOverlayActive = false;
+let pendingCountUp = false;
+let countUpFrame = 0;
 let trades = [];
 let journalStore;
 let ledger = emptyFinance();
@@ -96,6 +114,238 @@ function setTheme(next) {
 }
 
 try { setTheme(localStorage.getItem('account-desk-theme') ?? 'kobalt'); } catch { /* Optional display preference. */ }
+
+function ensureBackdrop() {
+  let backdrop = document.querySelector('.custom-backdrop');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.className = 'custom-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    const img = document.createElement('div');
+    img.className = 'custom-backdrop-img';
+    backdrop.append(img);
+    document.body.prepend(backdrop);
+  }
+  return backdrop;
+}
+
+function applyBackdrop(config) {
+  const root = document.documentElement;
+  if (config.backgroundColor) {
+    root.style.setProperty('--custom-bg', config.backgroundColor);
+    root.dataset.customBg = 'true';
+  } else {
+    root.style.removeProperty('--custom-bg');
+    delete root.dataset.customBg;
+  }
+
+  const backdrop = ensureBackdrop();
+  const img = backdrop.querySelector('.custom-backdrop-img');
+  if (config.photo) {
+    root.dataset.hasPhoto = 'true';
+    root.style.setProperty('--backdrop-opacity', String(config.photoOpacity));
+    img.style.backgroundImage = `url("${config.photo}")`;
+    backdrop.classList.add('has-photo');
+  } else {
+    delete root.dataset.hasPhoto;
+    root.style.removeProperty('--backdrop-opacity');
+    img.style.backgroundImage = '';
+    backdrop.classList.remove('has-photo');
+  }
+}
+
+function animateHeroNumbers() {
+  const targets = [...host.querySelectorAll('[data-pnl-animate]')];
+  if (!targets.length) return;
+  pendingCountUp = false;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (countUpFrame) cancelAnimationFrame(countUpFrame);
+
+  const items = targets.map((el) => ({ el, value: Number(el.dataset.pnlAnimate) })).filter(({ value }) => Number.isFinite(value) && value !== 0);
+  if (!items.length) return;
+
+  const duration = 1050;
+  const start = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = progress === 1 ? 1 : 1 - 2 ** (-10 * progress);
+    for (const { el, value } of items) {
+      if (!el.isConnected) continue;
+      const current = progress === 1 ? value : value * eased;
+      el.textContent = cash(current, true);
+    }
+    if (progress < 1) {
+      countUpFrame = requestAnimationFrame(step);
+    } else {
+      countUpFrame = 0;
+    }
+  };
+  for (const { el } of items) el.textContent = cash(0, true);
+  countUpFrame = requestAnimationFrame(step);
+}
+
+function playIntro(config, { force = false, onFinished = null } = {}) {
+  const reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  if (!force && (!config.enabled || reduced)) return;
+
+  document.querySelector('#intro-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'intro-overlay';
+  overlay.className = 'intro-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', 'Openingsanimatie');
+  if (config.backgroundColor) {
+    overlay.style.setProperty('--intro-bg', config.backgroundColor);
+    overlay.style.setProperty('--intro-ink', contrastInk(config.backgroundColor));
+  }
+
+  if (config.photo && config.photoOnIntro) {
+    const photoLayer = document.createElement('div');
+    photoLayer.className = 'intro-overlay-photo';
+    photoLayer.style.setProperty('--intro-photo-opacity', String(config.photoOpacity));
+    photoLayer.style.backgroundImage = `url("${config.photo}")`;
+    overlay.append(photoLayer);
+  }
+
+  const stage = document.createElement('div');
+  stage.className = 'intro-stage';
+  if (config.kicker) {
+    const kickerEl = document.createElement('span');
+    kickerEl.className = 'intro-kicker';
+    kickerEl.textContent = config.kicker;
+    stage.append(kickerEl);
+  }
+  const titleText = config.title || (config.kicker ? '' : defaultIntro.title);
+  if (titleText) {
+    const titleEl = document.createElement('h2');
+    titleEl.className = 'intro-title';
+    titleEl.textContent = titleText;
+    stage.append(titleEl);
+  }
+  const skipEl = document.createElement('span');
+  skipEl.className = 'intro-skip';
+  skipEl.textContent = 'Klik om over te slaan';
+  overlay.append(stage, skipEl);
+  document.body.append(overlay);
+
+  introOverlayActive = true;
+  pendingCountUp = true;
+
+  let leaving = false;
+  let holdTimer = 0;
+  const onKey = (event) => {
+    if (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      leave();
+    }
+  };
+  const leave = () => {
+    if (leaving) return;
+    leaving = true;
+    clearTimeout(holdTimer);
+    window.removeEventListener('keydown', onKey);
+    overlay.classList.add('is-leaving');
+    const shell = host.querySelector('.shell');
+    if (shell) {
+      shell.classList.remove('intro-reveal');
+      void shell.offsetWidth;
+      shell.classList.add('intro-reveal');
+    }
+    animateHeroNumbers();
+    setTimeout(() => {
+      overlay.remove();
+      introOverlayActive = false;
+      onFinished?.();
+    }, reduced ? 40 : 640);
+  };
+
+  overlay.addEventListener('click', leave);
+  window.addEventListener('keydown', onKey);
+  holdTimer = setTimeout(leave, reduced ? 900 : 1750);
+}
+
+function themeBgColor() {
+  return themes.find(([id]) => id === theme)?.[2] ?? '#060A13';
+}
+
+function introDialogContent(draft) {
+  const pickerColor = draft.backgroundColor || themeBgColor();
+  const opacityPct = Math.round(draft.photoOpacity * 100);
+  return `<form id="intro-form" class="intro-form">
+    <div class="dialog-top">
+      <h2 id="intro-title">Opening &amp; achtergrond</h2>
+      <button type="button" class="icon-btn" data-action="close-intro" aria-label="Sluiten">${icon('close')}</button>
+    </div>
+    <p>Personaliseer de openingsanimatie met je eigen tekst, achtergrondkleur en achtergrondfoto.</p>
+    <label class="intro-check">
+      <input type="checkbox" name="enabled"${draft.enabled ? ' checked' : ''}>
+      <span>Openingsanimatie tonen bij starten</span>
+    </label>
+    <div class="intro-grid">
+      <label class="intro-field">Bovenste tekst (klein)
+        <input type="text" name="kicker" maxlength="60" placeholder="WELCOME BACK" value="${escape(draft.kicker)}">
+      </label>
+      <label class="intro-field">Hoofdtekst / naam
+        <input type="text" name="title" maxlength="60" placeholder="Bijv. Abuzar" value="${escape(draft.title)}">
+      </label>
+    </div>
+    <div class="intro-field">
+      <span>Achtergrondkleur</span>
+      <div class="intro-color-row">
+        <input id="intro-color-picker" class="intro-color-picker" type="color" value="${escape(pickerColor)}" aria-label="Kies achtergrondkleur">
+        <input id="intro-color-hex" class="intro-hex" type="text" name="backgroundColor" maxlength="7" placeholder="Volgt thema" value="${escape(draft.backgroundColor)}" aria-label="Hex-kleurcode">
+        <div class="intro-presets">${colorPresets.map(([hex, label]) => `<button type="button" class="intro-preset" data-intro-color="${hex}" aria-pressed="${draft.backgroundColor === hex}"${hex ? ` style="--preset-bg:${hex}"` : ''}><i></i>${label}</button>`).join('')}</div>
+      </div>
+    </div>
+    <div class="intro-photo-box" id="intro-photo-drop">
+      ${draft.photo ? `<div class="intro-photo-preview"><img src="${draft.photo}" alt="Voorbeeld achtergrondfoto"></div>` : ''}
+      <div class="intro-photo-actions">
+        <label class="button secondary intro-upload-btn">${icon('upload', 15)} ${draft.photo ? 'Andere foto kiezen' : 'Achtergrondfoto kiezen'}
+          <input id="intro-photo-input" type="file" accept="image/*">
+        </label>
+        ${draft.photo ? '<button type="button" class="text-btn" data-action="remove-intro-photo">Verwijder foto</button>' : '<small>JPG, PNG of WebP · wordt lokaal opgeslagen</small>'}
+      </div>
+      <div>
+        <div class="intro-slider-head"><span>Foto-zichtbaarheid achter dashboard</span><strong id="intro-opacity-label">${opacityPct}%</strong></div>
+        <input class="intro-range" type="range" name="photoOpacity" min="10" max="85" step="1" value="${opacityPct}"${draft.photo ? '' : ' disabled'}>
+      </div>
+      <label class="intro-check">
+        <input type="checkbox" name="photoOnIntro"${draft.photoOnIntro ? ' checked' : ''}${draft.photo ? '' : ' disabled'}>
+        <span>Foto ook op het openingsscherm tonen</span>
+      </label>
+    </div>
+    <p id="intro-error" role="status"></p>
+    <div class="intro-dialog-footer">
+      <div class="intro-footer-group">
+        <button type="button" class="button secondary" data-action="preview-intro">${icon('sparkle', 15)} Test animatie</button>
+        <button type="button" class="text-btn" data-action="reset-intro">Herstel standaard</button>
+      </div>
+      <div class="intro-footer-group">
+        <button type="button" class="button secondary" data-action="close-intro">Annuleer</button>
+        <button type="submit" class="button primary">Opslaan</button>
+      </div>
+    </div>
+  </form>`;
+}
+
+function openIntroDialog(initialDraft = null) {
+  introDraft = normalizeIntro(initialDraft ?? intro);
+  introPreviewing = false;
+  const dialog = host.querySelector('#intro-dialog');
+  if (!dialog) return;
+  dialog.innerHTML = introDialogContent(introDraft);
+  applyBackdrop(introDraft);
+  if (!dialog.open) dialog.showModal();
+}
+
+function refreshIntroDialog() {
+  const dialog = host.querySelector('#intro-dialog');
+  if (!dialog || !introDraft) return;
+  dialog.innerHTML = introDialogContent(introDraft);
+  applyBackdrop(introDraft);
+}
+
+applyBackdrop(intro);
 
 function themePicker() {
   const name = themes.find(([id]) => id === theme)[1];
@@ -177,13 +427,13 @@ function overview(items) {
   return `<section class="panel session-overview" aria-label="Vandaag en geselecteerde trades">
     <div class="today-summary">
       <div class="today-heading"><h2>Vandaag</h2><time datetime="${today}">${date(today)}</time></div>
-      <div class="value ${tone(recent.pnl)}">${cash(recent.total ? recent.pnl : null, true)}</div>
+      <div class="value ${tone(recent.pnl)}"${recent.total ? ` data-pnl-animate="${recent.pnl}"` : ''}>${cash(recent.total ? recent.pnl : null, true)}</div>
       <div class="label">Gerealiseerde P&L</div>
       <div class="hint">${recent.total ? recent.wins + ' winst · ' + recent.losses + ' verlies' : 'Geen gesloten trades vandaag'}</div>
       <button class="button today-link" data-action="today-journal">Trades van vandaag ${icon('arrow', 15)}</button>
     </div>
     <div class="account-numbers">
-      <div><div class="label">Totale P&L</div><div class="value ${tone(s.pnl)}">${cash(s.pnl, true)}</div><div class="hint">${s.total} gesloten trades in de selectie</div></div>
+      <div><div class="label">Totale P&L</div><div class="value ${tone(s.pnl)}"${items.length ? ` data-pnl-animate="${s.pnl}"` : ''}>${cash(s.pnl, true)}</div><div class="hint">${s.total} gesloten trades in de selectie</div></div>
       <div><div class="label">Winrate</div><div class="value">${percent(s.winRate)}</div><div class="hint">${s.wins} winst · ${s.losses} verlies${s.flat ? ' · ' + s.flat + ' vlak' : ''}</div></div>
     </div>
   </section>
@@ -315,7 +565,7 @@ function render() {
   const items = selected();
   const title = tabs.find(([id]) => id === tab)[1];
   const description = {
-    overview: 'Je trades en resultaat in één overzicht.',
+    overview: introGreeting(intro) || 'Je trades en resultaat in één overzicht.',
     journal: 'Handelskalender en accounttrades.',
     finance: 'Gekochte accounts, kosten en payouts.',
     analysis: 'Bekijk hoe je long- en shorttrades per weekdag uitpakken.',
@@ -326,6 +576,7 @@ function render() {
       <a class="brand" href="#overview" aria-label="Account Desk · Overzicht">${deskLogo}<div><strong>Account Desk</strong><span class="sub">Tradovate · TopstepX</span></div></a>
       <nav class="nav" aria-label="Dashboard"><span class="nav-group" aria-hidden="true">Trading</span>${tabs.map(([id, label, name]) => `<a href="#${id}" class="nav-link ${id === tab ? 'active' : ''}" aria-label="${label}" ${id === tab ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(name, 18)}</span><span class="nav-label">${label}</span></a>`).join('')}</nav>
       ${themePicker()}
+      <button type="button" class="intro-trigger" data-action="open-intro" title="Opening & achtergrond aanpassen" aria-label="Opening en achtergrond aanpassen">${icon('sparkle', 15)} <span>Opening &amp; achtergrond</span></button>
       <div class="sidebar-note">${icon('shield', 18)} <div><strong>Lokaal journaal</strong><small>Gegevens in deze browser</small></div></div>
     </aside>
     <main class="desk-main">
@@ -354,10 +605,18 @@ function render() {
       <p id="note-error" role="status"></p><div class="dialog-buttons"><button type="button" class="button secondary" data-action="close-note">Annuleer</button><button class="button primary">Sla notitie op</button></div>
     </form>
   </dialog>
-  <dialog id="finance-dialog" aria-labelledby="finance-title"></dialog>`;
+  <dialog id="finance-dialog" aria-labelledby="finance-title"></dialog>
+  <dialog id="intro-dialog" aria-labelledby="intro-title"></dialog>`;
 
   if (loading) announce('Lokale database wordt geopend…');
   if (storageWarning) announce(storageWarning, true);
+  if (pendingCountUp && !introOverlayActive && tab === 'overview' && items.length) animateHeroNumbers();
+  host.querySelector('#intro-dialog')?.addEventListener('close', () => {
+    if (!introPreviewing) {
+      introDraft = null;
+      applyBackdrop(intro);
+    }
+  });
   chartObserver?.disconnect();
   const canvas = host.querySelector('#chart');
   if (canvas) {
@@ -522,8 +781,62 @@ function downloadBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-host.addEventListener('change', (event) => {
+host.addEventListener('input', (event) => {
   const target = event.target;
+  if (!target.closest('#intro-form') || !introDraft) return;
+  if (target.name === 'kicker') introDraft.kicker = target.value.slice(0, 60);
+  if (target.name === 'title') introDraft.title = target.value.slice(0, 60);
+  if (target.id === 'intro-color-picker') {
+    introDraft.backgroundColor = normalizeHexColor(target.value);
+    const hexInput = host.querySelector('#intro-color-hex');
+    if (hexInput) hexInput.value = introDraft.backgroundColor;
+    host.querySelectorAll('[data-intro-color]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.introColor === introDraft.backgroundColor)));
+    applyBackdrop(introDraft);
+  }
+  if (target.id === 'intro-color-hex') {
+    const raw = target.value.trim();
+    if (!raw) {
+      introDraft.backgroundColor = '';
+      const picker = host.querySelector('#intro-color-picker');
+      if (picker) picker.value = themeBgColor();
+      host.querySelectorAll('[data-intro-color]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.introColor === '')));
+      applyBackdrop(introDraft);
+    } else {
+      const normalized = normalizeHexColor(raw);
+      if (normalized) {
+        introDraft.backgroundColor = normalized;
+        const picker = host.querySelector('#intro-color-picker');
+        if (picker) picker.value = normalized;
+        host.querySelectorAll('[data-intro-color]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.introColor === normalized)));
+        applyBackdrop(introDraft);
+      }
+    }
+  }
+  if (target.name === 'photoOpacity') {
+    introDraft.photoOpacity = Math.round(Math.min(85, Math.max(10, Number(target.value) || 36))) / 100;
+    const label = host.querySelector('#intro-opacity-label');
+    if (label) label.textContent = Math.round(introDraft.photoOpacity * 100) + '%';
+    applyBackdrop(introDraft);
+  }
+});
+
+host.addEventListener('change', async (event) => {
+  const target = event.target;
+  if (target.closest('#intro-form') && introDraft) {
+    if (target.name === 'enabled') introDraft.enabled = target.checked;
+    if (target.name === 'photoOnIntro') introDraft.photoOnIntro = target.checked;
+    if (target.id === 'intro-photo-input' && target.files?.[0]) {
+      const errorBox = host.querySelector('#intro-error');
+      if (errorBox) errorBox.textContent = 'Foto verwerken…';
+      try {
+        introDraft.photo = await compressPhotoFile(target.files[0]);
+        refreshIntroDialog();
+      } catch (error) {
+        if (errorBox) errorBox.textContent = error.message || 'Foto kon niet worden geladen.';
+      }
+    }
+    return;
+  }
   if (target.closest('#filters')) {
     const name = target.name;
     updateFilters(Object.fromEntries(new FormData(target.form)));
@@ -567,6 +880,31 @@ host.addEventListener('submit', async (event) => {
       button.disabled = false;
     }
   }
+  if (event.target.id === 'intro-form' && introDraft) {
+    const form = event.target;
+    const hexInput = form.querySelector('#intro-color-hex');
+    const rawHex = hexInput?.value.trim() ?? '';
+    if (rawHex && !normalizeHexColor(rawHex)) {
+      form.querySelector('#intro-error').textContent = 'Gebruik een geldige hex-kleur zoals #060A13 of laat het veld leeg.';
+      return;
+    }
+    const nextConfig = normalizeIntro({
+      ...introDraft,
+      backgroundColor: rawHex ? normalizeHexColor(rawHex) : '',
+    });
+    const saved = saveIntro(nextConfig);
+    if (!saved.ok) {
+      form.querySelector('#intro-error').textContent = saved.error;
+      return;
+    }
+    intro = saved.config;
+    introDraft = null;
+    applyBackdrop(intro);
+    host.querySelector('#intro-dialog')?.close();
+    render();
+    announce('Opening en achtergrond opgeslagen.');
+    return;
+  }
   if (event.target.id === 'note-form') {
     const form = event.target;
     const note = new FormData(form).get('note').trim();
@@ -593,6 +931,16 @@ host.addEventListener('click', async (event) => {
     try { localStorage.setItem('account-desk-theme', theme); } catch { /* Optional display preference. */ }
     render();
     host.querySelector('[data-theme-choice="' + theme + '"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (button.hasAttribute('data-intro-color') && introDraft) {
+    introDraft.backgroundColor = normalizeHexColor(button.dataset.introColor);
+    const picker = host.querySelector('#intro-color-picker');
+    const hexInput = host.querySelector('#intro-color-hex');
+    if (picker) picker.value = introDraft.backgroundColor || themeBgColor();
+    if (hexInput) hexInput.value = introDraft.backgroundColor;
+    host.querySelectorAll('[data-intro-color]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.introColor === introDraft.backgroundColor)));
+    applyBackdrop(introDraft);
     return;
   }
   if (button.dataset.monthShift) {
@@ -643,6 +991,36 @@ host.addEventListener('click', async (event) => {
     case 'close-dialog': dialog.close(); break;
     case 'close-finance': host.querySelector('#finance-dialog').close(); break;
     case 'close-note': host.querySelector('#note-dialog').close(); break;
+    case 'open-intro': openIntroDialog(); break;
+    case 'close-intro': host.querySelector('#intro-dialog')?.close(); break;
+    case 'remove-intro-photo':
+      if (introDraft) {
+        introDraft.photo = '';
+        refreshIntroDialog();
+      }
+      break;
+    case 'reset-intro':
+      introDraft = normalizeIntro(defaultIntro);
+      refreshIntroDialog();
+      break;
+    case 'preview-intro': {
+      if (!introDraft) break;
+      const previewConfig = normalizeIntro(introDraft);
+      introPreviewing = true;
+      host.querySelector('#intro-dialog')?.close();
+      applyBackdrop(previewConfig);
+      playIntro(previewConfig, {
+        force: true,
+        onFinished: () => {
+          setTimeout(() => {
+            if (!introPreviewing) return;
+            introPreviewing = false;
+            openIntroDialog(previewConfig);
+          }, 1150);
+        },
+      });
+      break;
+    }
     case 'commit-import': {
       if (!journalStore || !stagedImport) break;
       button.disabled = true;
@@ -727,4 +1105,5 @@ async function loadJournal() {
 }
 
 render();
+playIntro(intro);
 void loadJournal();
