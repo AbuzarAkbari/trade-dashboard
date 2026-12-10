@@ -2,6 +2,10 @@
 
 Een zelfstandig, Nederlandstalig handelsjournaal voor gesloten trades uit Tradovate en TopstepX. Importeer je eigen bestand en bekijk je resultaten, statistieken en notities. De zijbalk, themakeuze en handelskalender volgen Account Desk. Iedere gebruiker bewaart een eigen journaal in de lokale IndexedDB-database van zijn browser.
 
+![Openingsanimatie, achtergrondtemplate en Overzicht van Account Desk](docs/opening-demo.gif)
+
+Via **Opening & achtergrond** in de zijbalk stel je de tekst van de openingsanimatie, een eigen achtergrondkleur en een eigen achtergrondfoto in (inclusief de ingebouwde achtergrondtemplate, zichtbaarheidsschuif en voorbeeldknop).
+
 ## Starten met Docker
 
 Open Docker Desktop, of start Docker Engine met de Compose-plugin. Voer in de repo uit:
