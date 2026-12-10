@@ -1,22 +1,24 @@
 export const introStorageKey = 'account-desk-intro-v1';
+export const templatePhotoToken = 'template';
 
 export const defaultIntro = Object.freeze({
   enabled: true,
   kicker: 'WELCOME BACK',
   title: 'Account Desk',
-  backgroundColor: '',
-  photo: '',
-  photoOpacity: 0.36,
+  backgroundColor: '#000000',
+  photo: templatePhotoToken,
+  photoOpacity: 0.72,
+  photoFit: 'contain',
   photoOnIntro: false,
 });
 
 export const colorPresets = Object.freeze([
   ['', 'Thema'],
+  ['#000000', 'Zwart'],
   ['#060A13', 'Kobalt'],
   ['#08080A', 'Noir'],
   ['#0B0607', 'Rood'],
   ['#09141C', 'Middernacht'],
-  ['#12101A', 'Obsidiaan'],
 ]);
 
 const hexPattern = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -39,7 +41,13 @@ export function normalizePhoto(value) {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > maxPhotoChars) return '';
+  if (trimmed === templatePhotoToken) return templatePhotoToken;
   return rasterPhotoPattern.test(trimmed) ? trimmed : '';
+}
+
+export function resolvePhotoUrl(photo, templateUrl = '') {
+  if (photo === templatePhotoToken) return templateUrl || '';
+  return normalizePhoto(photo);
 }
 
 export function normalizeIntro(raw) {
@@ -47,12 +55,17 @@ export function normalizeIntro(raw) {
   const enabled = typeof input.enabled === 'boolean' ? input.enabled : defaultIntro.enabled;
   const kicker = typeof input.kicker === 'string' ? input.kicker.trim().slice(0, 60) : defaultIntro.kicker;
   const title = typeof input.title === 'string' ? input.title.trim().slice(0, 60) : defaultIntro.title;
-  const backgroundColor = normalizeHexColor(input.backgroundColor);
-  const photo = normalizePhoto(input.photo);
+  const backgroundColor = input.backgroundColor === undefined
+    ? defaultIntro.backgroundColor
+    : normalizeHexColor(input.backgroundColor);
+  const photo = input.photo === undefined ? defaultIntro.photo : normalizePhoto(input.photo);
   const rawOpacity = Number(input.photoOpacity);
   const photoOpacity = Number.isFinite(rawOpacity)
-    ? Math.round(Math.min(0.85, Math.max(0.1, rawOpacity)) * 100) / 100
+    ? Math.round(Math.min(1, Math.max(0.1, rawOpacity)) * 100) / 100
     : defaultIntro.photoOpacity;
+  const photoFit = input.photoFit === 'cover' || input.photoFit === 'contain'
+    ? input.photoFit
+    : (photo === templatePhotoToken ? 'contain' : 'cover');
   const photoOnIntro = typeof input.photoOnIntro === 'boolean' ? input.photoOnIntro : defaultIntro.photoOnIntro;
 
   return {
@@ -62,6 +75,7 @@ export function normalizeIntro(raw) {
     backgroundColor,
     photo,
     photoOpacity,
+    photoFit,
     photoOnIntro,
   };
 }

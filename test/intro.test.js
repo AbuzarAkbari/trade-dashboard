@@ -9,7 +9,9 @@ import {
   normalizeHexColor,
   normalizeIntro,
   normalizePhoto,
+  resolvePhotoUrl,
   saveIntro,
+  templatePhotoToken,
 } from '../src/intro.js';
 
 function memoryStorage(failOnSet = false) {
@@ -31,9 +33,13 @@ test('normaliseert standaardwaarden, kleuren, foto en dekking veilig', () => {
   assert.equal(normalizeHexColor('#12345'), '');
 
   const validPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+  assert.equal(normalizePhoto(templatePhotoToken), templatePhotoToken);
   assert.equal(normalizePhoto(validPng), validPng);
   assert.equal(normalizePhoto('data:image/svg+xml;base64,PHN2Zz4='), '');
   assert.equal(normalizePhoto('javascript:alert(1)'), '');
+  assert.equal(resolvePhotoUrl(templatePhotoToken, 'data:image/jpeg;base64,ABC='), 'data:image/jpeg;base64,ABC=');
+  assert.equal(resolvePhotoUrl('', 'data:image/jpeg;base64,ABC='), '');
+  assert.equal(resolvePhotoUrl(validPng, 'data:image/jpeg;base64,ABC='), validPng);
 
   const cleaned = normalizeIntro({
     enabled: false,
@@ -42,6 +48,7 @@ test('normaliseert standaardwaarden, kleuren, foto en dekking veilig', () => {
     backgroundColor: '#abc',
     photo: validPng,
     photoOpacity: 2.5,
+    photoFit: 'contain',
     photoOnIntro: true,
   });
   assert.deepEqual(cleaned, {
@@ -50,7 +57,8 @@ test('normaliseert standaardwaarden, kleuren, foto en dekking veilig', () => {
     title: 'Abuzar',
     backgroundColor: '#AABBCC',
     photo: validPng,
-    photoOpacity: 0.85,
+    photoOpacity: 1,
+    photoFit: 'contain',
     photoOnIntro: true,
   });
 });

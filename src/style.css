@@ -234,31 +234,45 @@ small .finance-amount { display: inline-block; margin-right: 7px; }
 
 /* Aangepaste achtergrondfoto en kleur achter het dashboard */
 .custom-backdrop {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  position: fixed; inset: 0 0 0 220px; z-index: 0; pointer-events: none; overflow: hidden;
   opacity: 0; transition: opacity 550ms ease;
 }
 .custom-backdrop.has-photo { opacity: 1; }
 .custom-backdrop-img {
-  position: absolute; inset: 0; background-size: cover; background-position: center; background-repeat: no-repeat;
-  opacity: var(--backdrop-opacity, 0.36); transform: scale(1.01);
+  position: absolute; inset: 0;
+  background-size: var(--backdrop-fit, cover); background-position: center center; background-repeat: no-repeat;
+  opacity: var(--backdrop-opacity, 0.55);
   transition: opacity 240ms ease, transform 900ms cubic-bezier(.16, 1, .3, 1);
 }
 .custom-backdrop::after {
   content: ''; position: absolute; inset: 0;
-  background: radial-gradient(circle at 55% 28%, transparent 18%, color-mix(in oklab, var(--custom-bg, var(--bg)) 78%, transparent) 100%),
-    linear-gradient(180deg, color-mix(in oklab, var(--custom-bg, var(--bg)) 28%, transparent) 0%, color-mix(in oklab, var(--custom-bg, var(--bg)) 72%, transparent) 100%);
+  background: radial-gradient(circle at 50% 42%, transparent 32%, color-mix(in oklab, var(--custom-bg, var(--bg)) 68%, transparent) 100%),
+    linear-gradient(180deg, transparent 0%, color-mix(in oklab, var(--custom-bg, var(--bg)) 34%, transparent) 100%);
 }
+@media (max-width: 1180px) { .custom-backdrop { left: 180px; } }
+@media (max-width: 750px) { .custom-backdrop { left: 0; } }
+
 html[data-has-photo="true"] .panel,
 html[data-has-photo="true"] .metric {
-  background: color-mix(in oklab, var(--panel) 66%, transparent);
-  backdrop-filter: blur(10px);
+  background: color-mix(in oklab, var(--custom-bg, var(--panel)) 54%, transparent);
+  backdrop-filter: blur(3px);
+  border-color: color-mix(in oklab, var(--border-strong) 65%, transparent);
 }
 html[data-has-photo="true"] .session-overview {
-  background: color-mix(in oklab, var(--panel) 52%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--custom-bg, var(--bg)) 18%, transparent), color-mix(in oklab, var(--custom-bg, var(--bg)) 40%, transparent));
+  backdrop-filter: none;
+  box-shadow: inset 0 1px 0 #FFFFFF12, 0 22px 48px -28px #000000E6;
+}
+html[data-has-photo="true"] .session-overview .value,
+html[data-has-photo="true"] .heading h1 {
+  text-shadow: 0 2px 24px #000000D9;
+}
+html[data-has-photo="true"] .plot {
+  background: color-mix(in oklab, var(--custom-bg, var(--panel2)) 64%, transparent);
 }
 html[data-has-photo="true"] .desk-sidebar {
-  background: color-mix(in oklab, var(--panel2) 78%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in oklab, var(--custom-bg, var(--panel2)) 88%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 /* Cinematische openingsanimatie */
@@ -271,17 +285,18 @@ html[data-has-photo="true"] .desk-sidebar {
 }
 .intro-overlay::before {
   content: ''; position: absolute; inset: -12%; pointer-events: none;
-  background: radial-gradient(640px 420px at 50% 48%, color-mix(in oklab, var(--accent) 20%, transparent) 0%, transparent 72%);
-  opacity: .85;
+  background: radial-gradient(640px 420px at 50% 48%, color-mix(in oklab, var(--accent) 16%, transparent) 0%, transparent 72%);
+  opacity: .75;
 }
+.intro-overlay[data-custom-bg="true"]::before { opacity: .22; }
 .intro-overlay-photo {
-  position: absolute; inset: 0; background-size: cover; background-position: center;
-  opacity: var(--intro-photo-opacity, 0.36); transform: scale(1.06);
+  position: absolute; inset: 0; background-size: var(--intro-photo-fit, cover); background-position: center; background-repeat: no-repeat;
+  opacity: var(--intro-photo-opacity, 0.55); transform: scale(1.04);
   animation: intro-photo-zoom 2.6s cubic-bezier(.16, 1, .3, 1) forwards;
 }
 .intro-overlay-photo::after {
   content: ''; position: absolute; inset: 0;
-  background: radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--intro-bg, var(--bg)) 42%, transparent), color-mix(in oklab, var(--intro-bg, var(--bg)) 86%, transparent));
+  background: radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--intro-bg, var(--bg)) 18%, transparent), color-mix(in oklab, var(--intro-bg, var(--bg)) 78%, transparent));
 }
 .intro-stage {
   position: relative; z-index: 1; text-align: center; max-width: min(820px, 92vw);
@@ -358,15 +373,24 @@ html[data-has-photo="true"] .desk-sidebar {
   border: 1px solid var(--border); background: var(--panel2);
 }
 .intro-photo-preview {
-  position: relative; height: 126px; border-radius: 8px; overflow: hidden;
-  border: 1px solid var(--border-strong); background: var(--bg);
+  position: relative; height: 136px; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--border-strong); background: #000;
 }
-.intro-photo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.intro-photo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity var(--ease); }
+.intro-photo-preview.is-placeholder img { opacity: .28; filter: grayscale(.6); }
+.intro-photo-badge {
+  position: absolute; top: 8px; right: 8px; padding: 3px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; color: #fff; background: #000000B8; border: 1px solid #FFFFFF24;
+}
 .intro-photo-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .intro-upload-btn { position: relative; overflow: hidden; }
 .intro-upload-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .intro-slider-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); }
 .intro-slider-head strong { color: var(--text); font-weight: 600; }
+.intro-photo-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.intro-fit-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.intro-fit-toggle button { border: 0; border-radius: 0; padding: 6px 10px; font-size: 11px; background: var(--bg); color: var(--muted); }
+.intro-fit-toggle button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
 .intro-range { width: 100%; padding: 0; border: 0; background: transparent; accent-color: var(--accent); cursor: pointer; }
 #intro-error:not(:empty) { color: var(--red); font-size: 12px; }
 .intro-dialog-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }

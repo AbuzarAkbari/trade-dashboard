@@ -61,7 +61,7 @@ html { background: var(--bg); }
 html[data-custom-bg="true"] { background: var(--custom-bg); }
 /* Achtergrond: langzaam drijvende kobalt- en teal-gloed plus lichte korrel, zodat vlakken diepte krijgen. */
 .aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: radial-gradient(1200px 600px at 85% -10%, #0F1E45 0%, transparent 65%); }
-html[data-custom-bg="true"] .aurora { background: radial-gradient(1200px 600px at 85% -10%, color-mix(in oklab, var(--custom-bg) 78%, var(--accent)), transparent 65%); }
+html:is([data-custom-bg="true"], [data-has-photo="true"]) .aurora { opacity: 0; }
 .aurora i { position: absolute; border-radius: 50%; will-change: transform; }
 .aurora i:nth-child(1) { width: 62vw; height: 62vw; left: 48vw; top: -34vw; background: radial-gradient(circle, #2D5BFF59 0%, #2D5BFF1A 38%, transparent 68%); animation: drift-a 36s ease-in-out infinite alternate; }
 .aurora i:nth-child(2) { width: 54vw; height: 54vw; left: -18vw; top: 38vh; background: radial-gradient(circle, #0EA5A033 0%, #0EA5A00F 40%, transparent 68%); animation: drift-b 44s ease-in-out infinite alternate; }

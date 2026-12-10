@@ -6,6 +6,7 @@ import { emptyFinance, mergeFinance } from './finance.js';
 import { escape, financeForm, financeView, saveFinanceForm } from './finance-ui.js';
 import { backupData, mergeTrades, readTrades, tradeKey } from './import.js';
 import { equityByDay, monteCarlo, summary, weekdayStats } from './stats.js';
+import templateBackdropUrl from './assets/backdrop-template.jpg?inline';
 import {
   colorPresets,
   compressPhotoFile,
@@ -15,7 +16,9 @@ import {
   loadIntro,
   normalizeHexColor,
   normalizeIntro,
+  resolvePhotoUrl,
   saveIntro,
+  templatePhotoToken,
 } from './intro.js';
 
 const storageKey = 'trade-journal-v1';
@@ -141,14 +144,17 @@ function applyBackdrop(config) {
 
   const backdrop = ensureBackdrop();
   const img = backdrop.querySelector('.custom-backdrop-img');
-  if (config.photo) {
+  const photoUrl = resolvePhotoUrl(config.photo, templateBackdropUrl);
+  if (photoUrl) {
     root.dataset.hasPhoto = 'true';
     root.style.setProperty('--backdrop-opacity', String(config.photoOpacity));
-    img.style.backgroundImage = `url("${config.photo}")`;
+    root.style.setProperty('--backdrop-fit', config.photoFit === 'contain' ? 'contain' : 'cover');
+    img.style.backgroundImage = `url("${photoUrl}")`;
     backdrop.classList.add('has-photo');
   } else {
     delete root.dataset.hasPhoto;
     root.style.removeProperty('--backdrop-opacity');
+    root.style.removeProperty('--backdrop-fit');
     img.style.backgroundImage = '';
     backdrop.classList.remove('has-photo');
   }
@@ -195,15 +201,18 @@ function playIntro(config, { force = false, onFinished = null } = {}) {
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-label', 'Openingsanimatie');
   if (config.backgroundColor) {
+    overlay.dataset.customBg = 'true';
     overlay.style.setProperty('--intro-bg', config.backgroundColor);
     overlay.style.setProperty('--intro-ink', contrastInk(config.backgroundColor));
   }
 
-  if (config.photo && config.photoOnIntro) {
+  const introPhotoUrl = resolvePhotoUrl(config.photo, templateBackdropUrl);
+  if (introPhotoUrl && config.photoOnIntro) {
     const photoLayer = document.createElement('div');
     photoLayer.className = 'intro-overlay-photo';
     photoLayer.style.setProperty('--intro-photo-opacity', String(config.photoOpacity));
-    photoLayer.style.backgroundImage = `url("${config.photo}")`;
+    photoLayer.style.setProperty('--intro-photo-fit', config.photoFit === 'contain' ? 'contain' : 'cover');
+    photoLayer.style.backgroundImage = `url("${introPhotoUrl}")`;
     overlay.append(photoLayer);
   }
 
@@ -271,6 +280,10 @@ function themeBgColor() {
 function introDialogContent(draft) {
   const pickerColor = draft.backgroundColor || themeBgColor();
   const opacityPct = Math.round(draft.photoOpacity * 100);
+  const photoUrl = resolvePhotoUrl(draft.photo, templateBackdropUrl);
+  const isTemplate = draft.photo === templatePhotoToken;
+  const previewSrc = photoUrl || templateBackdropUrl;
+  const previewBadge = isTemplate ? 'Standaard template' : (photoUrl ? 'Eigen foto' : 'Placeholder (uit)');
   return `<form id="intro-form" class="intro-form">
     <div class="dialog-top">
       <h2 id="intro-title">Opening &amp; achtergrond</h2>
@@ -298,19 +311,31 @@ function introDialogContent(draft) {
       </div>
     </div>
     <div class="intro-photo-box" id="intro-photo-drop">
-      ${draft.photo ? `<div class="intro-photo-preview"><img src="${draft.photo}" alt="Voorbeeld achtergrondfoto"></div>` : ''}
-      <div class="intro-photo-actions">
-        <label class="button secondary intro-upload-btn">${icon('upload', 15)} ${draft.photo ? 'Andere foto kiezen' : 'Achtergrondfoto kiezen'}
-          <input id="intro-photo-input" type="file" accept="image/*">
-        </label>
-        ${draft.photo ? '<button type="button" class="text-btn" data-action="remove-intro-photo">Verwijder foto</button>' : '<small>JPG, PNG of WebP · wordt lokaal opgeslagen</small>'}
+      <div class="intro-photo-preview${photoUrl ? '' : ' is-placeholder'}">
+        <img src="${previewSrc}" alt="Voorbeeld achtergrondfoto" style="object-fit:${draft.photoFit === 'contain' ? 'contain' : 'cover'}">
+        <span class="intro-photo-badge">${previewBadge}</span>
       </div>
-      <div>
-        <div class="intro-slider-head"><span>Foto-zichtbaarheid achter dashboard</span><strong id="intro-opacity-label">${opacityPct}%</strong></div>
-        <input class="intro-range" type="range" name="photoOpacity" min="10" max="85" step="1" value="${opacityPct}"${draft.photo ? '' : ' disabled'}>
+      <div class="intro-photo-actions">
+        <div class="intro-footer-group">
+          <label class="button secondary intro-upload-btn">${icon('upload', 15)} ${photoUrl && !isTemplate ? 'Andere foto kiezen' : 'Eigen foto kiezen'}
+            <input id="intro-photo-input" type="file" accept="image/*">
+          </label>
+          ${!isTemplate ? '<button type="button" class="button secondary" data-action="use-template-photo">Gebruik template</button>' : ''}
+        </div>
+        ${photoUrl ? '<button type="button" class="text-btn" data-action="remove-intro-photo">Geen foto</button>' : '<small>JPG, PNG of WebP · lokaal opgeslagen</small>'}
+      </div>
+      <div class="intro-photo-controls">
+        <div>
+          <div class="intro-slider-head"><span>Foto-zichtbaarheid achter dashboard</span><strong id="intro-opacity-label">${opacityPct}%</strong></div>
+          <input class="intro-range" type="range" name="photoOpacity" min="10" max="100" step="1" value="${opacityPct}"${photoUrl ? '' : ' disabled'}>
+        </div>
+        <div class="intro-fit-toggle" role="group" aria-label="Foto-weergave">
+          <button type="button" data-intro-fit="cover" aria-pressed="${draft.photoFit !== 'contain'}"${photoUrl ? '' : ' disabled'}>Vullend</button>
+          <button type="button" data-intro-fit="contain" aria-pressed="${draft.photoFit === 'contain'}"${photoUrl ? '' : ' disabled'}>Volledig</button>
+        </div>
       </div>
       <label class="intro-check">
-        <input type="checkbox" name="photoOnIntro"${draft.photoOnIntro ? ' checked' : ''}${draft.photo ? '' : ' disabled'}>
+        <input type="checkbox" name="photoOnIntro"${draft.photoOnIntro ? ' checked' : ''}${photoUrl ? '' : ' disabled'}>
         <span>Foto ook op het openingsscherm tonen</span>
       </label>
     </div>
@@ -813,7 +838,7 @@ host.addEventListener('input', (event) => {
     }
   }
   if (target.name === 'photoOpacity') {
-    introDraft.photoOpacity = Math.round(Math.min(85, Math.max(10, Number(target.value) || 36))) / 100;
+    introDraft.photoOpacity = Math.round(Math.min(100, Math.max(10, Number(target.value) || 55))) / 100;
     const label = host.querySelector('#intro-opacity-label');
     if (label) label.textContent = Math.round(introDraft.photoOpacity * 100) + '%';
     applyBackdrop(introDraft);
@@ -830,6 +855,7 @@ host.addEventListener('change', async (event) => {
       if (errorBox) errorBox.textContent = 'Foto verwerken…';
       try {
         introDraft.photo = await compressPhotoFile(target.files[0]);
+        introDraft.photoFit = 'cover';
         refreshIntroDialog();
       } catch (error) {
         if (errorBox) errorBox.textContent = error.message || 'Foto kon niet worden geladen.';
@@ -933,6 +959,12 @@ host.addEventListener('click', async (event) => {
     host.querySelector('[data-theme-choice="' + theme + '"]')?.focus({ preventScroll: true });
     return;
   }
+  if (button.hasAttribute('data-intro-fit') && introDraft) {
+    introDraft.photoFit = button.dataset.introFit === 'contain' ? 'contain' : 'cover';
+    host.querySelectorAll('[data-intro-fit]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.introFit === introDraft.photoFit)));
+    applyBackdrop(introDraft);
+    return;
+  }
   if (button.hasAttribute('data-intro-color') && introDraft) {
     introDraft.backgroundColor = normalizeHexColor(button.dataset.introColor);
     const picker = host.querySelector('#intro-color-picker');
@@ -993,6 +1025,14 @@ host.addEventListener('click', async (event) => {
     case 'close-note': host.querySelector('#note-dialog').close(); break;
     case 'open-intro': openIntroDialog(); break;
     case 'close-intro': host.querySelector('#intro-dialog')?.close(); break;
+    case 'use-template-photo':
+      if (introDraft) {
+        introDraft.photo = templatePhotoToken;
+        introDraft.photoFit = 'contain';
+        if (!introDraft.backgroundColor) introDraft.backgroundColor = '#000000';
+        refreshIntroDialog();
+      }
+      break;
     case 'remove-intro-photo':
       if (introDraft) {
         introDraft.photo = '';
